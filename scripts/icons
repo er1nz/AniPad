@@ -1,0 +1,6 @@
+set -eu
+. scripts/env
+mkdir -p assets/AppIcon.appiconset
+clang -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -O3 -framework Foundation -framework CoreGraphics -framework ImageIO -lz scripts/icons.m -o "$D/icons"
+ldid -S "$D/icons"
+"$D/icons"

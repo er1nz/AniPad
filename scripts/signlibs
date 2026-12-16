@@ -1,0 +1,4 @@
+set -eu
+for lib in "$1"/GeckoView.framework/GeckoView "$1"/XUL "$1"/*.dylib; do
+ ldid -S "$lib"
+done

@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build dist
+
+if [ ! -f assets/Source.png ]; then
+    echo "Добавьте в assets/Source.png PNG, который вы вправе использовать." >&2
+    exit 1
+fi
+
+if [ -n "${ANIPAD_REYNARD_APP:-}" ]; then
+    printf '%s\n' "$ANIPAD_REYNARD_APP" >build/base
+else
+    : >build/base
+    for app in /var/containers/Bundle/Application/*/Reynard.app; do
+        if [ -f "$app/Info.plist" ] && grep -q '<string>0.25.1</string>' "$app/Info.plist"; then
+            printf '%s\n' "$app" >build/base
+            break
+        fi
+    done
+fi
+if [ ! -s build/base ]; then
+    echo "Укажите путь к Reynard 0.25.1 в ANIPAD_REYNARD_APP." >&2
+    exit 1
+fi
+
+if [ ! -f vendor/reynard-browser/LICENSE ]; then
+    echo "Подготовьте исходники Reynard по инструкции в README." >&2
+    exit 1
+fi
+
+sh scripts/module
+sh scripts/link
+sh scripts/stage
+sh scripts/package
+sh scripts/smoke

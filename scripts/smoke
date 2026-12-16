@@ -1,0 +1,11 @@
+set -eu
+. scripts/env
+tmp=$(mktemp -d "$D/test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+unzip -qq dist/AniPad.ipa -d "$tmp"
+app="$tmp/Payload/AniPad.app"
+cmp "$app/AniPad" build/Payload/AniPad.app/AniPad
+cmp "$app/Frameworks/XUL" build/Payload/AniPad.app/Frameworks/XUL
+# Run only the session constructor and version query with a plain test signature.
+ldid -S "$app/AniPad"
+"$app/AniPad" --check-bridge

@@ -1,0 +1,15 @@
+/build/
+/dist/
+/vendor/
+/assets/Source.png
+/assets/AppIcon.appiconset/
+*.ipa
+*.deb
+*.log
+*.sqlite*
+*.xcuserstate
+.DS_Store
+.env
+.env.*
+AGENTS.md
+.codex/

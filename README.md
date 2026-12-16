@@ -1,0 +1,65 @@
+# AniPad
+
+AniPad — неофициальная браузерная оболочка [AnimeLib](https://animelib.org/) для iOS и iPadOS на базе Reynard и Gecko. Она открывает оригинальный сайт с компактной панелью навигации. Обновления сайта появляются в приложении автоматически.
+
+AniPad не связан с AnimeLib, Mozilla или Reynard. Каталог, аккаунты и видео обслуживаются сайтом и его видеоплеерами.
+
+## Возможности
+
+- Оригинальные страницы AnimeLib, вход в аккаунт и сохранение сессии.
+- Локальные история и закладки.
+- Видеоплееры сайта, полноэкранный режим и управление воспроизведением через системный Now Playing для поддерживаемых плееров.
+- Установка uBlock Origin через Mozilla Add-ons и доступ к спискам фильтров из меню.
+
+## Установка
+
+После появления IPA в разделе **Releases** установите приложение по следующим шагам.
+
+1. Скачайте `AniPad.ipa`.
+2. Откройте файл через [TrollStore](https://github.com/opa334/TrollStore).
+3. Нажмите **Install**.
+4. Запустите AniPad с домашнего экрана.
+
+## Системные требования и совместимость
+
+Текущая сборка содержит основной процесс, Reynard Helper и Gecko для ARM64. В `MinimumOSVersion` и `LC_BUILD_VERSION` основного процесса указана версия 15.0. Для Helper и XUL минимальная версия 13.0. Пакет объявляет семейство устройств iPad. Результаты для iPhone отсутствуют.
+
+| Статус | Конфигурация |
+| --- | --- |
+| Проверено на устройстве | iPad Pro 11″ (3-е поколение, 2021), Apple M1, iPadOS 15.7, TrollStore, Dopamine Rootless. |
+| Возможна установка, работа не проверена | Другие ARM64 iPad с iPadOS 15.x–16.6.1, 16.7 RC (20H18) или 17.0, если для устройства и прошивки доступен TrollStore. |
+| Не поддерживается этим способом | Системы ниже 15.0, устройства без ARM64 и прошивки вне диапазона TrollStore, включая 16.7 финальную и 17.0.1 или новее. |
+| Не проверено | Запуск без активного jailbreak, телефоны iPhone, работа JIT на других устройствах и версиях системы. |
+
+Диапазон [TrollStore](https://github.com/opa334/TrollStore#supported-versions) описывает возможность установки. Права подписи, работа Helper и системные API могут влиять на запуск и скорость AniPad.
+
+## Сборка из исходников
+
+Сборка проверяется на iPad с rootless-инструментами. Понадобятся установленный [Reynard 0.25.1](https://github.com/minh-ton/reynard-browser/releases/tag/0.25.1), его исходники, Swift 5.9.2 для iOS, SDK iPhoneOS 15.6, clang/LLVM, ldid, zip и unzip. SDK и готовые двоичные файлы в репозиторий не входят.
+
+```sh
+git clone https://github.com/minh-ton/reynard-browser.git vendor/reynard-browser
+git -C vendor/reynard-browser checkout b23e5bec6bf3e140294009400d06b2bcedaaa1b8
+
+export ANIPAD_TOOLS_ROOT=/путь/к/инструментам/usr
+export ANIPAD_SWIFT_ROOT=/путь/к/swift/usr/lib/llvm-16
+export ANIPAD_SDK_ROOT=/путь/к/iPhoneOS15.6.sdk
+# При необходимости задайте ANIPAD_REYNARD_APP с путём к Reynard.app.
+# Поместите PNG с разрешённым использованием в assets/Source.png.
+sh scripts/build
+```
+
+Команда создаёт `dist/AniPad.ipa` и проверяет ZIP и загрузку GeckoView. `sh scripts/media-test` проверяет обработку системных команд воспроизведения.
+
+## Известные ограничения
+
+- Первый запуск uBlock после установки или обновления списков может занять больше времени. Фильтры и их настройки управляются самим расширением.
+- Воспроизведение зависит от доступности сайта, поставщика видео, региона и правил встраивания.
+- JIT используется на iPadOS 15, когда дочернему процессу уже доступен соответствующий режим. В остальных случаях Gecko запускается без JIT.
+- Публичные исходники не содержат локальную иконку с Мегумин. Для сборки нужен свой PNG.
+
+## Благодарности и лицензии
+
+Спасибо Minh Ton ([@minh-ton](https://github.com/minh-ton)) и [всем участникам Reynard](https://github.com/minh-ton/reynard-browser/graphs/contributors), команде [Mozilla](https://www.mozilla.org/) за Gecko, Raymond Hill и [участникам uBlock Origin](https://github.com/gorhill/uBlock). [GPT-13](https://github.com/JKleissJL/GPT-13) служил примером для браузерной оболочки.
+
+Код оболочки и производный код Reynard распространяются по [GPL-3.0](LICENSE). Gecko и патчи Firefox распространяются по [MPL 2.0](licenses/LICENSE.firefox) и лицензиям соответствующих компонентов. [Исходники и уведомления компонентов](licenses/README.md).

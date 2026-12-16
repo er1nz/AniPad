@@ -1,0 +1,59 @@
+set -eu
+. scripts/env
+mkdir -p build/mediatest
+cat > build/mediatest/main.swift <<'SWIFT'
+import Foundation
+import MediaPlayer
+import AVFoundation
+final class GeckoSession {
+    var mediaSession: GeckoSession { self }
+    var commands = [String]()
+    func play() { commands.append("play") }
+    func pause() { commands.append("pause") }
+}
+struct MediaSessionMetadata { var title:String?; var artist:String? }
+struct MediaSessionPositionState { var position:Double; var duration:Double; var playbackRate:Double }
+final class TestAudio: NSObject {
+    func setActive(_ active:Bool,options:AVAudioSession.SetActiveOptions = []) throws {}
+    func setCategory(_ category:AVAudioSession.Category,mode:AVAudioSession.Mode) throws {}
+}
+class TestCenter { var nowPlayingInfo:[String:Any]? }
+class TestCommand {
+    var isEnabled = true
+    var callback:((Any)->MPRemoteCommandHandlerStatus)?
+    func addTarget(handler:@escaping (Any)->MPRemoteCommandHandlerStatus)->Any {callback=handler;return 1}
+    func removeTarget(_ target:Any){callback=nil}
+}
+class TestCommands {
+    let playCommand = TestCommand(),pauseCommand = TestCommand(),togglePlayPauseCommand = TestCommand()
+}
+let testCenter = TestCenter()
+let testRemote = TestCommands()
+let testAudio = TestAudio()
+SWIFT
+sed -e '/^import /d' -e 's/MPNowPlayingInfoCenter.default()/testCenter/' -e 's/MPRemoteCommandCenter.shared()/testRemote/' -e 's/AVAudioSession.sharedInstance()/testAudio/' -e 's/MPRemoteCommand,/TestCommand,/g' src/NowPlaying.swift >> build/mediatest/main.swift
+cat >> build/mediatest/main.swift <<'SWIFT'
+let player = NowPlaying(), session = GeckoSession()
+player.updatePage("Серия 7")
+precondition(testCenter.nowPlayingInfo == nil)
+player.play(session)
+player.progress(MediaSessionPositionState(position:42,duration:1420,playbackRate:1.5))
+precondition(testCenter.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String == "Серия 7")
+precondition(testCenter.nowPlayingInfo?[MPMediaItemPropertyPlaybackDuration] as? Double == 1420)
+precondition(testRemote.pauseCommand.isEnabled)
+precondition(testRemote.pauseCommand.callback?(0) == .success)
+player.pause()
+precondition(testCenter.nowPlayingInfo?[MPNowPlayingInfoPropertyPlaybackRate] as? Double == 0)
+precondition(testRemote.playCommand.isEnabled && !testRemote.pauseCommand.isEnabled)
+precondition(testRemote.playCommand.callback?(0) == .success)
+player.play(session)
+precondition(testRemote.togglePlayPauseCommand.callback?(0) == .success)
+precondition(session.commands == ["pause","play","pause"])
+player.clear()
+precondition(testCenter.nowPlayingInfo == nil && !testRemote.togglePlayPauseCommand.isEnabled)
+print("OK: metadata, position, pause, play, toggle, clear")
+SWIFT
+swiftfront -emit-object -disable-autolinking-runtime-compatibility -module-name ControlTest build/mediatest/main.swift -o build/mediatest/test.o
+clang -target arm64-apple-ios15.0 -isysroot "$SDK" build/mediatest/test.o -framework MediaPlayer -framework AVFoundation -L"$SDK/usr/lib/swift" -Wl,-rpath,/usr/lib/swift -o "$D/media-test"
+ldid -S "$D/media-test"
+"$D/media-test"

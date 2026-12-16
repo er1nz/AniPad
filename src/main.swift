@@ -1,0 +1,379 @@
+// AniPad Gecko. GPL-3.0. Uses the public Swift API of Reynard GeckoView 0.25.1.
+import UIKit
+import GeckoView
+import AVFoundation
+
+private let home = "https://animelib.org/ru"
+private let blocker = "uBlock0@raymondhill.net"
+// Isolate the extension's own settings from site navigation, playback and history.
+private final class FilterPanel: UIViewController, NavigationDelegate, ContentDelegate, ProgressDelegate {
+    private let url:String
+    private let session = GeckoSession(settings:GeckoSessionSettings(websiteMode:.mobile,
+        pageZoom:.default,language:LanguageSetting(codes:["ru","en"])))
+    private let surface = GeckoView(frame:.zero)
+    init(url:String) {
+        self.url = url
+        super.init(nibName:nil,bundle:nil)
+    }
+    required init?(coder:NSCoder) { fatalError() }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Фильтры uBlock Origin"
+        view.backgroundColor = .systemBackground
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem:.done,target:self,action:#selector(done))
+        view.addSubview(surface)
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        surface.frame = view.safeAreaLayoutGuide.layoutFrame
+    }
+    override func viewDidAppear(_ animated:Bool) {
+        super.viewDidAppear(animated)
+        guard !session.isOpen() else { return }
+        session.navigationDelegate = self
+        session.contentDelegate = self
+        session.progressDelegate = self
+        session.open()
+        surface.session = session
+        session.setActive(true)
+        session.setFocused(true)
+        session.load(url)
+    }
+    func onLoadRequest(session:GeckoSession, request:LoadRequest) async -> AllowOrDeny {
+        return request.uri == url || request.uri == "about:blank" ? .allow : .deny
+    }
+    @objc private func done() { dismiss(animated:true) }
+    override func viewDidDisappear(_ animated:Bool) {
+        super.viewDidDisappear(animated)
+        surface.session = nil
+        session.close()
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private lazy var browser = Site()
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
+               options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let win = UIWindow(windowScene: scene)
+        win.rootViewController = browser
+        window = win
+        win.makeKeyAndVisible()
+    }
+    func sceneDidBecomeActive(_ scene: UIScene) { browser.active(true) }
+    func sceneDidEnterBackground(_ scene: UIScene) { browser.active(false) }
+}
+
+final class Site: UIViewController, NavigationDelegate, ContentDelegate, ProgressDelegate, MediaSessionDelegate, AddonEmbedderDelegate {
+    private let surface = GeckoView(frame: .zero)
+    private static func makePage() -> GeckoSession {
+        // AnimeLib selects the Safari-only fullscreen API on an iPad UA.
+        let version = (GeckoRuntime.version.split(separator:".").first.map(String.init) ?? "162") + ".0"
+        let agent = "Mozilla/5.0 (Android 15; Tablet; rv:" + version + ") Gecko/" + version + " Firefox/" + version
+        let tablet = WebsiteModeSetting(userAgentOverride:agent, platformOverride:"Linux armv81",
+            appVersionOverride:"5.0 (Android 15)", oscpuOverride:"Linux armv81",
+            buildIDOverride:nil, userAgentMode:0, viewportMode:0)
+        return GeckoSession(settings:GeckoSessionSettings(websiteMode:tablet,
+            pageZoom:.default, language:LanguageSetting(codes:["ru","en"])))
+    }
+    private let page = Site.makePage()
+    private let spinner = UIActivityIndicatorView(style:.large)
+    private var requested = false
+    private var arrived = false
+    private var began = false
+    private var painted = false
+    private var orientation = UIInterfaceOrientation.unknown
+
+    private func startIfReady() {
+        guard !requested, view.window != nil, surface.bounds.width > 0 else { return }
+        requested = true
+        spinner.startAnimating()
+        page.open()
+        surface.session = page
+        page.setAddonTabActive(true)
+        active(true)
+        syncOrientation()
+        page.load(home)
+    }
+    private func syncOrientation() {
+        guard page.isOpen(), let next = view.window?.windowScene?.interfaceOrientation,
+            next != .unknown, next != orientation else { return }
+        orientation = next
+        page.notifyScreenOrientationChanged(to:next)
+    }
+    func onPageStart(session:GeckoSession,url:String) {
+        if url.hasPrefix("https://") {
+            began = true
+        }
+    }
+    func onPageStop(session:GeckoSession,success:Bool) {
+        if arrived { spinner.stopAnimating() }
+    }
+    func onFirstContentfulPaint(session:GeckoSession) {
+        guard began || arrived else { return }
+        painted = true
+        spinner.stopAnimating()
+    }
+    private let controls = UIToolbar()
+    private var full = false
+    private var canBack = false
+    private var busy = false
+    private var current = home
+    private func openFilters(_ addon:Addon) {
+        guard addon.id == blocker, addon.metaData.enabled,
+              let base = URL(string:addon.metaData.baseURL), base.scheme == "moz-extension",
+              base.host != nil else { return }
+        let url = base.appendingPathComponent("3p-filters.html").absoluteString
+        let panel = FilterPanel(url:url)
+        present(UINavigationController(rootViewController:panel),animated:true)
+    }
+    private let nowPlaying = NowPlaying()
+    private var playing = false
+    private var playback = "Нет событий"
+    private var duration = 0
+    private var position = 0
+    private let store = UserDefaults.standard
+    private lazy var back = UIBarButtonItem(image: UIImage(systemName:"chevron.backward"),
+        style:.plain,target:self,action:#selector(previous))
+    private lazy var more = UIBarButtonItem(image: UIImage(systemName:"ellipsis.circle"),
+        style:.plain,target:self,action:#selector(settings))
+
+    override var prefersStatusBarHidden: Bool { full }
+    override var prefersHomeIndicatorAutoHidden: Bool { full }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        controls.overrideUserInterfaceStyle = .dark
+        controls.tintColor = .white
+        back.accessibilityLabel = "Назад"
+        more.accessibilityLabel = "Настройки"
+        controls.items = [back, .flexibleSpace(), UIBarButtonItem(barButtonSystemItem:.refresh,
+            target:self, action:#selector(refresh)), .flexibleSpace(), more]
+        view.addSubview(surface)
+        view.addSubview(controls)
+        AddonRuntime.shared.delegate = self
+        page.contentDelegate = self
+        page.navigationDelegate = self
+        page.mediaSessionDelegate = self
+        page.progressDelegate = self
+        spinner.hidesWhenStopped = true
+        view.addSubview(spinner)
+        spinner.startAnimating()
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        var rect = view.safeAreaLayoutGuide.layoutFrame
+        controls.frame = CGRect(x:rect.minX,y:rect.maxY-44,width:rect.width,height:44)
+        rect.size.height = max(0,rect.height-44)
+        surface.frame = full ? view.bounds : rect
+        spinner.center = CGPoint(x:view.bounds.midX,y:view.bounds.midY)
+        syncOrientation()
+    }
+    override func viewDidAppear(_ animated:Bool) {
+        super.viewDidAppear(animated)
+        view.layoutIfNeeded()
+        DispatchQueue.main.async { [weak self] in self?.startIfReady() }
+    }
+    func active(_ on:Bool) {
+        if on && !requested && isViewLoaded { DispatchQueue.main.async { [weak self] in self?.startIfReady() } }
+        guard page.isOpen() else { return }
+        page.setActive(on)
+        page.setFocused(on)
+    }
+    @objc func previous() {
+        if full { page.exitFullScreen() }
+        else if canBack { page.goBack() }
+        else { page.load(home) }
+    }
+    @objc func refresh() { page.reload() }
+    func onFullScreen(session: GeckoSession, fullScreen: Bool) {
+        if fullScreen { view.endEditing(true) }
+        full = fullScreen
+        controls.isHidden = full
+        page.setFocused(true)
+        setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+    }
+    func onCanGoBack(session: GeckoSession, canGoBack: Bool) { canBack = canGoBack }
+    // AnimeLib opens a trailer iframe after the user's tap. The embed then
+    // calls play() asynchronously, so Gecko checks the top-level site's policy.
+    private var trailerOrigin = UserDefaults.standard.string(forKey:"temporaryTrailerOrigin")
+    private func updateTrailerPolicy(_ location: URL?, permissions: [ContentPermission]) {
+        let next: String?
+        if let location = location, location.scheme == "https",
+           let host = location.host, host == "animelib.org" || host.hasSuffix(".animelib.org"),
+           location.pathComponents.dropLast().last == "anime", location.port == nil {
+            next = "https://" + host
+        } else { next = nil }
+        guard next != trailerOrigin else { return }
+        let key = ContentPermission.Permission.autoplay.rawValue
+        if let old = trailerOrigin { PermissionDelegate.removePermission(uri: old, permissionKey: key) }
+        trailerOrigin = nil
+        store.removeObject(forKey:"temporaryTrailerOrigin")
+        guard !permissions.contains(where: { $0.permission == .autoplay && $0.value != .prompt }) else { return }
+        if let origin = next {
+            trailerOrigin = origin
+            store.set(origin, forKey:"temporaryTrailerOrigin")
+            PermissionDelegate.setPermission(uri: origin, permissionKey: key, rawValue: ContentPermission.Value.allow.rawValue)
+        }
+    }
+    private func internalURL(_ url: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        return ["animelib.org","anilib.me","lib.social","auth.hentaicdn.org",
+                "accounts.google.com","id.vk.com","oauth.vk.com","oauth.yandex.ru","passport.yandex.ru"]
+            .contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+    func onLoadRequest(session:GeckoSession, request:LoadRequest) async -> AllowOrDeny {
+        if request.uri == "about:blank" { return .allow }
+        guard let url = URL(string:request.uri) else { return .deny }
+        if internalURL(url) { return .allow }
+        if request.hasUserGesture && url.scheme == "https" { await UIApplication.shared.open(url) }
+        return .deny
+    }
+    func onNewSession(session: GeckoSession, uri:String, windowId:String,
+                      target:LoadRequestTarget) async -> GeckoSession? {
+        if let url = URL(string:uri), internalURL(url) { page.load(uri) }
+        return nil
+    }
+    func onLocationChange(session:GeckoSession,url:String?,permissions:[ContentPermission]) {
+        updateTrailerPolicy(url.flatMap { URL(string: $0) }, permissions: permissions)
+        guard let raw = url, var parts = URLComponents(string:raw),
+              let host = parts.host, host == "animelib.org" || host.hasSuffix(".animelib.org") else { return }
+        arrived = true
+        parts.query = nil
+        parts.fragment = nil
+        guard let path = parts.string else { return }
+        current = path
+        if let name = path.split(separator:"/").last, name != "ru", path.contains("/anime/") {
+            add(path,to:"history")
+        }
+    }
+    private func add(_ path:String,to key:String) {
+        var entries = store.stringArray(forKey:key) ?? []
+        entries.removeAll { $0 == path }
+        entries.insert(path,at:0)
+        store.set(Array(entries.prefix(key == "history" ? 100 : 500)),forKey:key)
+    }
+    private func show(_ title:String,_ message:String) {
+        let a = UIAlertController(title:title,message:message,preferredStyle:.alert)
+        a.addAction(UIAlertAction(title:"OK",style:.default))
+        present(a,animated:true)
+    }
+    private func sheet(_ a:UIAlertController) {
+        a.addAction(UIAlertAction(title:"Закрыть",style:.cancel))
+        a.popoverPresentationController?.barButtonItem = more
+        present(a,animated:true)
+    }
+    private func showList(_ key:String,_ title:String) {
+        let links = store.stringArray(forKey:key) ?? []
+        let a = UIAlertController(title:title,message:links.isEmpty ? "Пока пусто" : nil,preferredStyle:.actionSheet)
+        for link in links {
+            let name = URL(string:link)?.path.removingPercentEncoding ?? link
+            a.addAction(UIAlertAction(title:name,style:.default) { _ in self.page.load(link) })
+        }
+        if key == "history" && !links.isEmpty {
+            a.addAction(UIAlertAction(title:"Очистить историю",style:.destructive) { _ in self.store.removeObject(forKey:key) })
+        }
+        sheet(a)
+    }
+    @objc private func settings() {
+        let a = UIAlertController(title:"AniPad Gecko",message:nil,preferredStyle:.actionSheet)
+        func item(_ title:String,_ action:@escaping () -> Void) {
+            a.addAction(UIAlertAction(title:title,style:.default) { _ in action() })
+        }
+        item("На главную") { self.page.load(home) }
+        let saved = store.stringArray(forKey:"saved") ?? []
+        let path = current
+        if saved.contains(path) {
+            item("Удалить из закладок") { self.store.set(saved.filter { $0 != path },forKey:"saved") }
+        } else {
+            item("Добавить в закладки") { self.add(path,to:"saved") }
+        }
+        item("Закладки") { self.showList("saved","Закладки") }
+        item("История") { self.showList("history","История") }
+        if !busy { item("uBlock Origin") { Task { await self.blockerOptions() } } }
+        item("Диагностика видео") {
+            self.show("Gecko " + GeckoRuntime.version,self.playback + " · " + String(self.position) + " / " + String(self.duration) + " с\n" + AniPadJITStatus())
+        }
+        sheet(a)
+    }
+    func onTitleChange(session:GeckoSession,title:String) { nowPlaying.updatePage(title) }
+    func onMetadata(session:GeckoSession,metadata:MediaSessionMetadata) { nowPlaying.updateMedia(metadata) }
+    func onDeactivated(session:GeckoSession) { onPlaybackNone(session: session) }
+    func onPlaybackPlaying(session:GeckoSession) { playing = true; playback = "Воспроизведение"; nowPlaying.play(session) }
+    func onPlaybackPaused(session:GeckoSession) { playing = false; playback = "Пауза"; nowPlaying.pause() }
+    func onPlaybackNone(session:GeckoSession) { playing = false; playback = "Остановлено"; nowPlaying.clear(); duration = 0; position = 0 }
+    func onPositionState(session:GeckoSession,state:MediaSessionPositionState) {
+        func seconds(_ x:Double)->Int { x.isFinite && x >= 0 && x < 1e9 ? Int(x) : 0 }
+        duration = seconds(state.duration)
+        position = seconds(state.position)
+        nowPlaying.progress(state)
+    }
+    private func blockerOptions() async {
+        busy = true
+        defer { busy = false }
+        do {
+            let runtime = AddonRuntime.shared
+            let addon = try await runtime.list().first { $0.id == blocker }
+            let enabled = addon?.metaData.enabled == true
+            let text = addon == nil ? "Установить из Mozilla Add-ons" : (enabled ? "Отключить" : "Включить")
+            let a = UIAlertController(title:"uBlock Origin",message:nil,preferredStyle:.actionSheet)
+            if let active = addon, enabled, painted {
+                a.addAction(UIAlertAction(title:"Списки фильтров",style:.default) { _ in
+                    self.openFilters(active)
+                })
+            }
+            a.addAction(UIAlertAction(title:text,style:.default) { _ in
+                Task {
+                    self.busy = true
+                    defer { self.busy = false }
+                    do {
+                        if let addon = addon {
+                            if enabled { _ = try await runtime.disable(addon) }
+                            else { _ = try await runtime.enable(addon) }
+                        } else {
+                            _ = try await runtime.install(url:"https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi",installMethod:.manager)
+                        }
+                        if !self.full && !self.playing {
+                            if self.arrived { self.page.reload() } else { self.page.load(home) }
+                        }
+                    } catch { self.show("uBlock Origin",error.localizedDescription) }
+                }
+            })
+            sheet(a)
+        } catch { show("uBlock Origin",error.localizedDescription) }
+    }
+    func addonController(_ controller:AddonRuntime,promptFor prompt:AddonPermissionPrompt) async -> AddonPermissionPromptResponse {
+        guard prompt.addon.id == blocker, presentedViewController == nil else { return .deny }
+        return await withCheckedContinuation { result in
+            let a = UIAlertController(title:"Разрешить uBlock Origin?",message:
+                "Расширение сможет читать и изменять данные сайтов.\n" + (prompt.permissions + prompt.origins).joined(separator:", "),preferredStyle:.alert)
+            a.addAction(UIAlertAction(title:"Отмена",style:.cancel) { _ in result.resume(returning:.deny) })
+            a.addAction(UIAlertAction(title:"Разрешить",style:.default) { _ in result.resume(returning:AddonPermissionPromptResponse(allow:true)) })
+            present(a,animated:true)
+        }
+    }
+}
+if CommandLine.arguments.contains("--check-bridge") {
+    let config = GeckoSessionSettings(websiteMode: .mobile, pageZoom: .default, language: LanguageSetting(codes: ["ru","en"]))
+    let test = GeckoSession(settings: config)
+    print("Gecko bridge", GeckoRuntime.version, test.settings.language.acceptLanguages, NSStringFromClass(SceneDelegate.self))
+    exit(0)
+}
+private func runBrowser() {
+    let files = FileManager.default
+    let support = files.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
+    let profile = support.appendingPathComponent("org.local.anipad.gecko/Profile",isDirectory:true)
+    do {
+        try files.createDirectory(at:profile,withIntermediateDirectories:true)
+        setenv("MOZ_APP_DATA",profile.path,1)
+        setenv("MOZ_LOCAL_APP_DATA",profile.path,1)
+    } catch {
+    }
+    ConfigureRuntime()
+    GeckoRuntime.main(argc:CommandLine.argc,argv:CommandLine.unsafeArgv)
+}
+runBrowser()
