@@ -1,7 +1,6 @@
 /build/
 /dist/
 /vendor/
-/assets/Source.png
 /assets/AppIcon.appiconset/
 *.ipa
 *.deb
