@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+. scripts/env
+t=$(mktemp -d "$D/status.XXXXXX")
+cleanup_status_test() {
+    for file in status test.m launch tab-41; do
+        if [ -e "$t/$file" ]; then unlink "$t/$file"; fi
+    done
+    rmdir "$t"
+}
+trap cleanup_status_test EXIT
+cat >"$t/test.m" <<'OBJC'
+#import "TabStatus.h"
+#include <assert.h>
+int main(int argc,char **v) {
+    @autoreleasepool {
+        NSURL *dir = [NSURL fileURLWithPath:@(v[1]) isDirectory:YES];
+        NSData *first = StartStatusSession(dir);
+        assert(first.length == 36);
+        assert(!ConsumeStatus(dir,first,41));
+        assert([first writeToURL:StatusMessage(dir,41) atomically:YES]);
+        assert(!ConsumeStatus(dir,first,42));
+        assert(ConsumeStatus(dir,first,41));
+        assert(!ConsumeStatus(dir,first,41));
+        NSData *second = StartStatusSession(dir);
+        assert(second.length == 36 && ![first isEqualToData:second]);
+        assert([first writeToURL:StatusMessage(dir,41) atomically:YES]);
+        assert(!ConsumeStatus(dir,second,41));
+        assert(!ConsumeStatus(nil,nil,41));
+    }
+}
+OBJC
+clang -target arm64-apple-ios15.0 -isysroot "$SDK" -Isrc -fobjc-arc -framework Foundation "$t/test.m" -o "$t/status"
+ldid -S "$t/status"
+"$t/status" "$t"
+echo "OK: missing, wrong PID, current, repeated, stale, unavailable"

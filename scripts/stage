@@ -6,7 +6,9 @@ helper="PlugIns/Reynard Helper.appex"
 mkdir -p "$app/PlugIns" "$app/Notices"
 [ -d "$app/Frameworks" ] || cp -R "$A/Frameworks" "$app/"
 mkdir -p "$app/$helper"
-cp "$A/$helper/Info.plist" "$A/$helper/Reynard Helper" "$app/$helper/"
+sh scripts/helper
+cp "$A/$helper/Info.plist" "$app/$helper/"
+cp build/helper/Helper "$app/$helper/Reynard Helper"
 storage=Frameworks/GeckoView.framework/Frameworks/chrome/toolkit/content/extensions/parent/ext-storage.js
 cp "$A/$storage" "$app/$storage"
 cmp "$A/$storage" "$app/$storage"
@@ -21,5 +23,6 @@ clang -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -framework Foundat
 ldid -S "$D/plist"
 "$D/plist" "$app"
 ldid -e "$A/$helper/Reynard Helper" | sed 's/com.minh-ton.Reynard/com.er1nz.Anipad/g' > build/helper.xml
+sed -i '/^<dict>$/a\<key>com.apple.security.application-groups</key><array><string>group.com.er1nz.Anipad.runtime</string></array>' build/helper.xml
 cp src/AniPad.entitlements build/main.xml
 ldid -Sbuild/helper.xml -Icom.er1nz.Anipad.Helper "$app/$helper/Reynard Helper"

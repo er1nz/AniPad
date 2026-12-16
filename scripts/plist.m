@@ -5,7 +5,7 @@ int main(int argc,char **argv){@autoreleasepool {
  NSMutableDictionary *ext=[NSMutableDictionary dictionaryWithContentsOfFile:helper];
  if(![ext[@"CFBundleIdentifier"] isEqual:@"com.minh-ton.Reynard.Helper"])return 2;
  ext[@"CFBundleIdentifier"]=[identifier stringByAppendingString:@".Helper"];
- ext[@"CFBundleVersion"]=@"10000";ext[@"CFBundleShortVersionString"]=@"1.0.0";
+ ext[@"CFBundleVersion"]=@"10003";ext[@"CFBundleShortVersionString"]=@"1.0.1";
  if(![ext writeToFile:helper atomically:YES])return 3;
  NSMutableDictionary *info=[NSMutableDictionary dictionaryWithContentsOfFile:@"assets/Info.plist"];
  if (!info) return 4;

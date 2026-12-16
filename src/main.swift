@@ -80,14 +80,16 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
     private let page = Site.makePage()
     private let spinner = UIActivityIndicatorView(style:.large)
     private var requested = false
+    private var isActive = false
     private var arrived = false
     private var began = false
     private var painted = false
     private var orientation = UIInterfaceOrientation.unknown
 
     private func startIfReady() {
-        guard !requested, view.window != nil, surface.bounds.width > 0 else { return }
+        guard !requested, view.window != nil, surface.bounds.width > 0, surface.bounds.height > 0 else { return }
         requested = true
+        GeckoWebExecutor.speculativeConnect(home)
         spinner.startAnimating()
         page.open()
         surface.session = page
@@ -108,8 +110,13 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         }
     }
     func onPageStop(session:GeckoSession,success:Bool) {
-        if arrived { spinner.stopAnimating() }
+        if began || arrived || !success { spinner.stopAnimating() }
     }
+    func onLoadError(session:GeckoSession, error:WebRequestError) -> String? {
+        spinner.stopAnimating()
+        return nil
+    }
+    func onReloadCancelled(session:GeckoSession) { spinner.stopAnimating() }
     func onFirstContentfulPaint(session:GeckoSession) {
         guard began || arrived else { return }
         painted = true
@@ -168,23 +175,26 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         rect.size.height = max(0,rect.height-44)
         surface.frame = full ? view.bounds : rect
         spinner.center = CGPoint(x:view.bounds.midX,y:view.bounds.midY)
+        startIfReady()
         syncOrientation()
     }
     override func viewDidAppear(_ animated:Bool) {
         super.viewDidAppear(animated)
         view.layoutIfNeeded()
-        DispatchQueue.main.async { [weak self] in self?.startIfReady() }
+        startIfReady()
     }
     func active(_ on:Bool) {
-        if on && !requested && isViewLoaded { DispatchQueue.main.async { [weak self] in self?.startIfReady() } }
+        if on && !requested && isViewLoaded { startIfReady() }
         guard page.isOpen() else { return }
+        guard on != isActive else { return }
+        isActive = on
         page.setActive(on)
         page.setFocused(on)
     }
     @objc func previous() {
         if full { page.exitFullScreen() }
         else if canBack { page.goBack() }
-        else { page.load(home) }
+        else if !arrived || current != home { page.load(home) }
     }
     @objc func refresh() { page.reload() }
     func onFullScreen(session: GeckoSession, fullScreen: Bool) {
@@ -212,13 +222,13 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         let key = ContentPermission.Permission.autoplay.rawValue
         if let old = trailerOrigin { PermissionDelegate.removePermission(uri: old, permissionKey: key) }
         trailerOrigin = nil
-        store.removeObject(forKey:"temporaryTrailerOrigin")
-        guard !permissions.contains(where: { $0.permission == .autoplay && $0.value != .prompt }) else { return }
-        if let origin = next {
-            trailerOrigin = origin
-            store.set(origin, forKey:"temporaryTrailerOrigin")
-            PermissionDelegate.setPermission(uri: origin, permissionKey: key, rawValue: ContentPermission.Value.allow.rawValue)
+        guard let origin = next, !permissions.contains(where: { $0.permission == .autoplay && $0.value != .prompt }) else {
+            store.removeObject(forKey:"temporaryTrailerOrigin")
+            return
         }
+        trailerOrigin = origin
+        store.set(origin, forKey:"temporaryTrailerOrigin")
+        PermissionDelegate.setPermission(uri: origin, permissionKey: key, rawValue: ContentPermission.Value.allow.rawValue)
     }
     private func internalURL(_ url: URL) -> Bool {
         guard url.scheme == "https", let host = url.host?.lowercased() else { return false }
@@ -253,6 +263,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
     }
     private func add(_ path:String,to key:String) {
         var entries = store.stringArray(forKey:key) ?? []
+        guard entries.first != path else { return }
         entries.removeAll { $0 == path }
         entries.insert(path,at:0)
         store.set(Array(entries.prefix(key == "history" ? 100 : 500)),forKey:key)
