@@ -2,14 +2,14 @@ set -eu
 . scripts/env
 app=build/Payload/AniPad.app
 cp build/AniPad "$app/AniPad"
-ldid -Sbuild/main.xml -Iorg.local.anipad.gecko "$app/AniPad"
+ldid -Sbuild/main.xml -Icom.er1nz.Anipad "$app/AniPad"
 sh scripts/signlibs "$app/Frameworks"
 llvm-objdump --macho --private-headers --dylibs-used "$app/AniPad" > build/inspect
 grep -q 'ARM64' build/inspect
 grep -q 'minos 15.0' build/inspect
 grep -q 'LC_CODE_SIGNATURE' build/inspect
-ldid -e "$app/AniPad" | grep org.local.anipad.gecko
-ldid -e "$app/PlugIns/Reynard Helper.appex/Reynard Helper" | grep org.local.anipad.gecko.Helper
+ldid -e "$app/AniPad" | grep com.er1nz.Anipad
+ldid -e "$app/PlugIns/Reynard Helper.appex/Reynard Helper" | grep com.er1nz.Anipad.Helper
 (cd build && zip -1qr -FS ../dist/AniPad.ipa Payload)
 unzip -tq dist/AniPad.ipa
 sha256sum dist/AniPad.ipa

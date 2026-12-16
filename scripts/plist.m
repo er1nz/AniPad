@@ -1,11 +1,11 @@
 #import <Foundation/Foundation.h>
 int main(int argc,char **argv){@autoreleasepool {
- NSString *root=@(argv[1]), *identifier=@"org.local.anipad.gecko";
+ NSString *root=@(argv[1]), *identifier=@"com.er1nz.Anipad";
  NSString *helper=[root stringByAppendingPathComponent:@"PlugIns/Reynard Helper.appex/Info.plist"];
  NSMutableDictionary *ext=[NSMutableDictionary dictionaryWithContentsOfFile:helper];
  if(![ext[@"CFBundleIdentifier"] isEqual:@"com.minh-ton.Reynard.Helper"])return 2;
  ext[@"CFBundleIdentifier"]=[identifier stringByAppendingString:@".Helper"];
- ext[@"CFBundleVersion"]=@"259";ext[@"CFBundleShortVersionString"]=@"0.25.9";
+ ext[@"CFBundleVersion"]=@"10000";ext[@"CFBundleShortVersionString"]=@"1.0.0";
  if(![ext writeToFile:helper atomically:YES])return 3;
  NSMutableDictionary *info=[NSMutableDictionary dictionaryWithContentsOfFile:@"assets/Info.plist"];
  if (!info) return 4;

@@ -366,7 +366,7 @@ if CommandLine.arguments.contains("--check-bridge") {
 private func runBrowser() {
     let files = FileManager.default
     let support = files.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
-    let profile = support.appendingPathComponent("org.local.anipad.gecko/Profile",isDirectory:true)
+    let profile = support.appendingPathComponent("com.er1nz.Anipad/Profile",isDirectory:true)
     do {
         try files.createDirectory(at:profile,withIntermediateDirectories:true)
         setenv("MOZ_APP_DATA",profile.path,1)

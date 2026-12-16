@@ -20,6 +20,6 @@ cp licenses/Icon.txt "$app/Notices/"
 clang -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -framework Foundation scripts/plist.m -o "$D/plist"
 ldid -S "$D/plist"
 "$D/plist" "$app"
-ldid -e "$A/$helper/Reynard Helper" | sed 's/com.minh-ton.Reynard/org.local.anipad.gecko/g' > build/helper.xml
+ldid -e "$A/$helper/Reynard Helper" | sed 's/com.minh-ton.Reynard/com.er1nz.Anipad/g' > build/helper.xml
 cp src/AniPad.entitlements build/main.xml
-ldid -Sbuild/helper.xml -Iorg.local.anipad.gecko.Helper "$app/$helper/Reynard Helper"
+ldid -Sbuild/helper.xml -Icom.er1nz.Anipad.Helper "$app/$helper/Reynard Helper"
