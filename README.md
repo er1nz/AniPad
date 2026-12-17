@@ -1,7 +1,5 @@
 <p align="center">
-  <a href="https://www.pngaaa.com/detail/8409656">
-    <img src="https://image.pngaaa.com/656/8409656-middle.png" width="190" alt="Мегумин из KonoSuba">
-  </a>
+  <img src="assets/megumin.png" width="190" alt="Мегумин из KonoSuba">
 </p>
 
 <h1 align="center">
@@ -85,7 +83,7 @@ sh scripts/build
 
 Код оболочки и производный код Reynard распространяются по [GPL-3.0](LICENSE). Gecko и патчи Firefox распространяются по [MPL 2.0](licenses/LICENSE.firefox) и лицензиям соответствующих компонентов. [Исходники и уведомления компонентов](licenses/README.md).
 
-Изображение Мегумин (Isekai Quartet / KonoSuba) в шапке: [источник](https://www.pngaaa.com/detail/8409656); права принадлежат соответствующим правообладателям.
+Изображение Мегумин (KonoSuba) в шапке: [источник](https://github.com/rl404/MyAnimeList/blob/v1.3.4/Expander/images/megumin.png); права принадлежат соответствующим правообладателям.
 
 ---
 
