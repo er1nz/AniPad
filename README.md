@@ -21,7 +21,7 @@
 
 ---
 
-AniPad — неофициальная оболочка для [AnimeLib](https://animelib.org/ru) на iPad. Приложение открывает сам сайт в браузере на базе Reynard и Gecko. Если на AnimeLib меняется каталог или интерфейс, вы увидите изменения без обновления IPA.
+AniPad - неофициальная оболочка для [AnimeLib](https://animelib.org/ru) на iPad. Приложение открывает сам сайт в браузере на базе Reynard и Gecko. Если на AnimeLib меняется каталог или интерфейс, вы увидите изменения без обновления IPA.
 
 ## На каких устройствах работает AniPad
 
@@ -35,7 +35,7 @@ AniPad проверяли на **iPad Pro 11″ (2021, M1) с iPadOS 15.7**, Tro
 2. Откройте файл в TrollStore и нажмите **Install**.
 3. Запустите AniPad с домашнего экрана.
 
-Если у вас версия 1.0.0, **не удаляйте её перед обновлением**. Установите 1.0.1 (сборка 10003) поверх неё, чтобы сохранить профиль. У обеих версий один идентификатор пакета — `com.er1nz.Anipad`.
+Если у вас версия 1.0.0, **не удаляйте её перед обновлением**. Установите 1.0.1 (сборка 10003) поверх неё, чтобы сохранить профиль. У обеих версий один идентификатор пакета - `com.er1nz.Anipad`.
 
 Если у старой сборки другой идентификатор, TrollStore установит вторую копию AniPad. Закладки и данные входа останутся в старой копии.
 
@@ -78,7 +78,7 @@ sh scripts/build
 <details>
 <summary>Версии системы для компонентов и проверка JIT</summary>
 
-Основное приложение и Reynard Helper собраны для ARM64 с минимальной версией системы 15.0. У основного приложения она указана в `MinimumOSVersion` и `LC_BUILD_VERSION`. Для XUL минимум — 13.0.
+Основное приложение и Reynard Helper собраны для ARM64 с минимальной версией системы 15.0. У основного приложения она указана в `MinimumOSVersion` и `LC_BUILD_VERSION`. Для XUL минимум - 13.0.
 
 На iPadOS 15 каждый процесс Helper проверяет у себя флаг `CS_DEBUGGED`. Если флаг установлен, Helper один раз отправляет подтверждение через группу `group.com.er1nz.Anipad.runtime`. Без подтверждения Gecko получает статус «без JIT».
 
@@ -86,7 +86,7 @@ sh scripts/build
 
 ## Авторы и лицензии
 
-AniPad — независимый проект. Он не связан с AnimeLib, Mozilla или командой Reynard. Аккаунты и каталог обслуживает AnimeLib.
+AniPad - независимый проект. Он не связан с AnimeLib, Mozilla или командой Reynard. Аккаунты и каталог обслуживает AnimeLib.
 
 Спасибо [Minh Ton](https://github.com/minh-ton) и [участникам Reynard](https://github.com/minh-ton/reynard-browser/graphs/contributors) за браузер, [Mozilla](https://www.mozilla.org/) за Gecko, а Raymond Hill и [участникам uBlock Origin](https://github.com/gorhill/uBlock) за блокировщик. Примером для оболочки послужил [GPT-13](https://github.com/JKleissJL/GPT-13).
 
@@ -100,6 +100,6 @@ AniPad — независимый проект. Он не связан с AnimeL
 
 <p align="center">
   <a href="https://repostars.dev/?repos=er1nz/AniPad&amp;theme=8-bit">
-    <img alt="История звёзд AniPad — RepoStars" width="640" src="https://repostars.dev/api/embed?repo=er1nz/AniPad&amp;theme=8-bit">
+    <img alt="История звёзд AniPad - RepoStars" width="640" src="https://repostars.dev/api/embed?repo=er1nz/AniPad&amp;theme=8-bit">
   </a>
 </p>
