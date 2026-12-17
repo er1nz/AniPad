@@ -1,6 +1,25 @@
-<img src="assets/Source.png" alt="Иконка AniPad" width="96">
+<p align="center">
+  <a href="https://www.pngaaa.com/detail/8409656">
+    <img src="https://image.pngaaa.com/656/8409656-middle.png" width="190" alt="Мегумин из KonoSuba">
+  </a>
+</p>
 
-# AniPad
+<h1 align="center">
+  <img src="assets/readme-wordmark.svg" width="600" alt="AniPad">
+</h1>
+
+<p align="center"><b>AnimeLib · iOS &amp; iPadOS · Gecko</b></p>
+
+<p align="center">
+  <a href="https://github.com/er1nz/AniPad/stargazers"><img alt="Stars" src="https://custom-icon-badges.demolab.com/github/stars/er1nz/AniPad?color=c84660&amp;labelColor=782a45&amp;style=for-the-badge&amp;logo=star&amp;label=Stars&amp;logoColor=white"></a>
+  <a href="https://github.com/er1nz?tab=followers"><img alt="Follow" src="https://custom-icon-badges.demolab.com/github/followers/er1nz?color=8652b0&amp;labelColor=4b2c68&amp;style=for-the-badge&amp;logo=person-add&amp;label=Follow&amp;logoColor=white"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/er1nz/AniPad/releases/latest"><img alt="Скачать IPA" src="https://img.shields.io/badge/Скачать-IPA-f4a45f?style=for-the-badge&amp;logo=apple&amp;logoColor=white&amp;labelColor=73334b"></a>
+</p>
+
+---
 
 AniPad — неофициальная браузерная оболочка [AnimeLib](https://animelib.org/) для iOS и iPadOS на базе Reynard и Gecko. Она открывает оригинальный сайт с компактной панелью навигации. Обновления сайта появляются в приложении автоматически.
 
@@ -65,3 +84,15 @@ sh scripts/build
 Спасибо Minh Ton ([@minh-ton](https://github.com/minh-ton)) и [всем участникам Reynard](https://github.com/minh-ton/reynard-browser/graphs/contributors), команде [Mozilla](https://www.mozilla.org/) за Gecko, Raymond Hill и [участникам uBlock Origin](https://github.com/gorhill/uBlock). [GPT-13](https://github.com/JKleissJL/GPT-13) служил примером для браузерной оболочки.
 
 Код оболочки и производный код Reynard распространяются по [GPL-3.0](LICENSE). Gecko и патчи Firefox распространяются по [MPL 2.0](licenses/LICENSE.firefox) и лицензиям соответствующих компонентов. [Исходники и уведомления компонентов](licenses/README.md).
+
+Изображение Мегумин (Isekai Quartet / KonoSuba) в шапке: [источник](https://www.pngaaa.com/detail/8409656); права принадлежат соответствующим правообладателям.
+
+---
+
+<h2 align="center">История звёзд</h2>
+
+<p align="center">
+  <a href="https://repostars.dev/?repos=er1nz/AniPad&amp;theme=8-bit">
+    <img alt="История звёзд AniPad — RepoStars" width="640" src="https://repostars.dev/api/embed?repo=er1nz/AniPad&amp;theme=8-bit">
+  </a>
+</p>
