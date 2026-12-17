@@ -2,6 +2,8 @@
   <img src="assets/megumin.png" width="190" alt="Мегумин из KonoSuba">
 </p>
 
+---
+
 <h1 align="center">
   <img src="assets/readme-wordmark.svg" width="600" alt="AniPad">
 </h1>
