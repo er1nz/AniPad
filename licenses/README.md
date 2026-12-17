@@ -1,8 +1,15 @@
 # Сторонние компоненты
 
-- **Reynard и GeckoView 0.25.1** — Minh Ton и участники проекта. GPL-3.0. AniPad использует библиотеки, Gecko Helper и интерфейсы Swift из этой версии. [Исходники Reynard](https://github.com/minh-ton/reynard-browser/tree/b23e5bec6bf3e140294009400d06b2bcedaaa1b8)
-- **Gecko 162.0** — Mozilla и участники проекта. Точная ревизия Firefox указана в подмодуле Reynard. [Ревизия Firefox](https://github.com/mozilla-firefox/firefox/tree/e1faf9f52600559fe0ac1366c4f05c58cf746cd7) и [патчи Reynard](https://github.com/minh-ton/reynard-browser/tree/b23e5bec6bf3e140294009400d06b2bcedaaa1b8/patches)
-- **BlurUIKit, ZIPFoundation и idevice** — уведомления из Reynard сохранены в этой папке и включаются в IPA.
-- **uBlock Origin** — распространяется отдельно через Mozilla Add-ons и не входит в IPA. [Код и лицензия uBlock Origin](https://github.com/gorhill/uBlock)
-- **GPT-13** — пример организации браузерной оболочки. [Проект JKleissJL/GPT-13](https://github.com/JKleissJL/GPT-13)
-- **Иконка AniPad** — сгенерированное изображение Мегумин из KonoSuba. Владелец репозитория подтвердил право публиковать эту иконку в составе AniPad. Лицензия на код не распространяется на изображение и персонажа. Права на персонажа принадлежат соответствующим правообладателям.
+AniPad использует библиотеки, Gecko Helper и Swift-интерфейсы из [Reynard и GeckoView 0.25.1](https://github.com/minh-ton/reynard-browser/tree/b23e5bec6bf3e140294009400d06b2bcedaaa1b8). Авторы — Minh Ton и участники Reynard. Лицензия — [GPL-3.0](../LICENSE).
+
+Gecko 162.0 разработали Mozilla и участники проекта Firefox. В этой версии Reynard используется [Firefox e1faf9f](https://github.com/mozilla-firefox/firefox/tree/e1faf9f52600559fe0ac1366c4f05c58cf746cd7) с [патчами Reynard](https://github.com/minh-ton/reynard-browser/tree/b23e5bec6bf3e140294009400d06b2bcedaaa1b8/patches). См. [MPL 2.0](LICENSE.firefox).
+
+В IPA также входят уведомления для [BlurUIKit](BlurUIKit-LICENSE), [ZIPFoundation](ZipFoundation-LICENSE) и [idevice](idevice-LICENSE).
+
+## Что не входит в IPA
+
+[uBlock Origin](https://github.com/gorhill/uBlock) устанавливается отдельно из Mozilla Add-ons. [GPT-13](https://github.com/JKleissJL/GPT-13) служил примером при разработке оболочки.
+
+## Иконка
+
+На иконке — сгенерированное изображение Мегумин из KonoSuba. Лицензии на код не распространяются на изображение и персонажа. [Уведомление об использовании иконки](Icon.txt).
