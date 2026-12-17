@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="132" viewBox="0 0 720 132" role="img" aria-labelledby="title">
+  <title id="title">AniPad</title>
+  <defs>
+    <linearGradient id="ink" x1="0%" x2="80%" y1="0%" y2="100%">
+      <stop offset="0" stop-color="#ffe4ae"/>
+      <stop offset=".38" stop-color="#ffb56a"/>
+      <stop offset=".78" stop-color="#f45b60"/>
+      <stop offset="1" stop-color="#d83b83"/>
+    </linearGradient>
+    <filter id="glow" x="-35%" y="-80%" width="170%" height="260%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <linearGradient id="line">
+      <stop stop-color="#f45b60" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#ffb56a"/>
+      <stop offset="1" stop-color="#f45b60" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="#f59b69" stroke-width="1.5" opacity=".8">
+    <path d="M92 59h74m388 0h74"/>
+    <path d="M105 51v16m-8-8h16M615 51v16m-8-8h16"/>
+    <path d="M143 55l4 4-4 4-4-4zM577 55l4 4-4 4-4-4z" fill="#ffb56a"/>
+  </g>
+  <g font-family="Georgia, 'Times New Roman', serif" font-size="93" font-weight="bold" letter-spacing="-3" text-anchor="middle">
+    <text x="360" y="88" fill="#f35a76" opacity=".74" filter="url(#glow)">AniPad</text>
+    <text x="360" y="88" fill="url(#ink)" stroke="#a83c51" stroke-width="1" paint-order="stroke">AniPad</text>
+  </g>
+  <path d="M154 111H566" stroke="url(#line)" stroke-width="2"/>
+  <path d="M360 104l7 7-7 7-7-7z" fill="#ffba72"/>
+</svg>
