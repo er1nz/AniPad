@@ -19,6 +19,11 @@
   <a href="https://github.com/er1nz/AniPad/releases/latest"><img alt="Скачать IPA" src="https://img.shields.io/badge/Скачать-IPA-f4a45f?style=for-the-badge&amp;logo=apple&amp;logoColor=white&amp;labelColor=73334b"></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/er1nz/AniPad/releases/download/v1.1.0/AniPad-Promo.mp4"><img src="assets/anipad-promo.jpg" width="640" alt="Смотреть ролик AniPad"></a><br>
+  <a href="https://github.com/er1nz/AniPad/releases/download/v1.1.0/AniPad-Promo.mp4">Смотреть ролик AniPad</a>
+</p>
+
 ---
 
 AniPad открывает [AnimeLib](https://animelib.org/ru) на iPad в браузере на базе Reynard и Gecko. Каталог, плеер и ваш аккаунт остаются на сайте.
