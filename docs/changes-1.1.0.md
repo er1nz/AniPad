@@ -6,6 +6,7 @@
 
 ## Что изменилось
 
+- **Обновили интерфейс AniPad.** Кнопка «…» теперь открывает экран настроек в стиле iPadOS. Параметры подключения, контента, данных и приложения сгруппированы по разделам. Вверху можно сразу перейти на главную или добавить страницу в закладки.
 - **DNS-over-HTTPS.** Можно выбрать [Cloudflare](https://developers.cloudflare.com/1.1.1.1/infrastructure/network-operators/), [Google Public DNS](https://developers.google.com/speed/public-dns/docs/secure-transports), [Quad9](https://quad9.net/service/service-addresses-and-features/), [AdGuard DNS](https://adguard-dns.io/en/public-dns.html) или свой сервер. По умолчанию работает системный DNS. Настройки действуют только в Gecko внутри AniPad.
 - **Зеркала AnimeLib.** Добавили [v3.animelib.org](https://t.me/s/mangalib_social/170) и [v5.animelib.org](https://t.me/s/mangalib_social?before=139). Если основной сайт не отвечает, можно выбрать зеркало вручную или включить автоподбор. Страница аниме откроется по тому же пути. На другом домене может понадобиться повторный вход.
 - **Обновления.** AniPad проверяет новые версии на GitHub, скачивает IPA по вашему запросу и сверяет SHA-256. Проверенный файл можно открыть в TrollStore или сохранить в «Файлы».
