@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+export LC_ALL=C TZ=UTC
+cd "$1"
+find Payload -exec touch -h -t 200001010000 {} +
+find Payload -print >entries
+sort entries >entries.sorted
+zip -1Xyq "$2" -@ <entries.sorted

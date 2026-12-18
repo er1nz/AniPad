@@ -4,7 +4,21 @@ mkdir -p build/mediatest
 cat > build/mediatest/main.swift <<'SWIFT'
 import Foundation
 import MediaPlayer
+#if os(macOS)
+enum AVAudioSession {
+    enum Category { case playback }
+    enum Mode { case moviePlayback }
+    struct SetActiveOptions: OptionSet {
+        let rawValue: Int
+        static let notifyOthersOnDeactivation = Self(rawValue: 1)
+    }
+    enum InterruptionType: UInt { case began = 1 }
+    static let interruptionNotification = Notification.Name("interruption")
+}
+let AVAudioSessionInterruptionTypeKey = "type"
+#else
 import AVFoundation
+#endif
 final class GeckoSession {
     var mediaSession: GeckoSession { self }
     var commands = [String]()
@@ -53,6 +67,11 @@ player.clear()
 precondition(testCenter.nowPlayingInfo == nil && !testRemote.togglePlayPauseCommand.isEnabled)
 print("OK: metadata, position, pause, play, toggle, clear")
 SWIFT
+if [ "$host" = macos ]; then
+    xcrun swiftc build/mediatest/main.swift -o build/mediatest/test
+    build/mediatest/test
+    exit 0
+fi
 swiftfront -emit-object -disable-autolinking-runtime-compatibility -module-name ControlTest build/mediatest/main.swift -o build/mediatest/test.o
 clang -target arm64-apple-ios15.0 -isysroot "$SDK" build/mediatest/test.o -framework MediaPlayer -framework AVFoundation -L"$SDK/usr/lib/swift" -Wl,-rpath,/usr/lib/swift -o "$D/media-test"
 ldid -S "$D/media-test"

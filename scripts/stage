@@ -1,10 +1,10 @@
 set -eu
 . scripts/env
-grep -q '<string>0.25.1</string>' "$A/Info.plist"
 app=build/Payload/AniPad.app
 helper="PlugIns/Reynard Helper.appex"
+rm -rf build/Payload
 mkdir -p "$app/PlugIns" "$app/Notices"
-[ -d "$app/Frameworks" ] || cp -R "$A/Frameworks" "$app/"
+cp -R "$A/Frameworks" "$app/"
 mkdir -p "$app/$helper"
 sh scripts/helper
 cp "$A/$helper/Info.plist" "$app/$helper/"
@@ -18,11 +18,26 @@ cp vendor/reynard-browser/LICENSE* "$app/Notices/"
 cp "$A"/*-LICENSE "$app/Notices/"
 cp vendor/reynard-browser/README.md "$app/Notices/Reynard.md"
 cp src/AniPad.txt "$app/Notices/"
+cp licenses/LICENSE.firefox "$app/Notices/"
 cp licenses/Icon.txt "$app/Notices/"
-clang -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -framework Foundation scripts/plist.m -o "$D/plist"
-ldid -S "$D/plist"
-"$D/plist" "$app"
-ldid -e "$A/$helper/Reynard Helper" | sed 's/com.minh-ton.Reynard/com.er1nz.Anipad/g' > build/helper.xml
-sed -i '/^<dict>$/a\<key>com.apple.security.application-groups</key><array><string>group.com.er1nz.Anipad.runtime</string></array>' build/helper.xml
+hostclang -fobjc-arc -framework Foundation scripts/plist.m -o "$D/plist"
+host_sign "$D/plist"
+"$D/plist" "$app" "$A"
+ldid -e "$A/$helper/Reynard Helper" >build/helper-original.xml
+need_container=1
+if grep -Fq '<key>com.apple.private.security.container-required</key>' build/helper-original.xml; then
+    need_container=0
+fi
+# The official Reynard archive omits the container entitlement present in AniPad 1.0.1.
+awk -v need_container="$need_container" '
+    { gsub(/com\.minh-ton\.Reynard/, "com.er1nz.Anipad"); print }
+    !added && /^[[:space:]]*<dict>[[:space:]]*$/ {
+        print "<key>com.apple.security.application-groups</key><array><string>group.com.er1nz.Anipad.runtime</string></array>"
+        if (need_container)
+            print "<key>com.apple.private.security.container-required</key><string>com.er1nz.Anipad.Helper</string>"
+        added = 1
+    }
+    END { if (!added) exit 1 }
+' build/helper-original.xml >build/helper.xml
 cp src/AniPad.entitlements build/main.xml
 ldid -Sbuild/helper.xml -Icom.er1nz.Anipad.Helper "$app/$helper/Reynard Helper"

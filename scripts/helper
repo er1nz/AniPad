@@ -10,15 +10,15 @@ public final class GeckoRuntime {
 SWIFT
 swiftfront -Xcc -Iscripts/HelperABI -I scripts/HelperABI -emit-module -module-name GeckoView build/helper/Runtime.swift -o build/helper/GeckoView.swiftmodule
 swiftfront -Xcc -Iscripts/HelperABI -I scripts/HelperABI -I build/helper -disable-autolinking-runtime-compatibility -emit-object -module-name AniPadHelper "$h/Helper.swift" -o build/helper/Helper.o
-llvm-nm -u build/helper/Helper.o | grep childMain
+undefined_symbols build/helper/Helper.o | grep childMain
 # The declaration-only module above is never linked. Check the real ABI.
 stock="$A/PlugIns/Reynard Helper.appex/Reynard Helper"
-llvm-nm -u "$stock" | grep childMain >build/helper/expected
-llvm-nm -u build/helper/Helper.o | grep childMain | cmp - build/helper/expected
+undefined_symbols "$stock" | grep childMain >build/helper/expected
+undefined_symbols build/helper/Helper.o | grep childMain | cmp - build/helper/expected
 compile_helper() {
-    clang -target arm64-apple-ios15.0 -isysroot "$SDK" -Iscripts/HelperABI -fobjc-arc -Os -c "$1" -o "$2"
+    iosclang -Iscripts/HelperABI -fobjc-arc -Os -c "$1" -o "$2"
 }
 compile_helper "$h/ExtensionBridge.mm" build/helper/bridge.o
 compile_helper "$h/main.m" build/helper/main.o
 compile_helper src/HelperStatus.m build/helper/status.o
-clang -target arm64-apple-ios15.0 -isysroot "$SDK" build/helper/Helper.o build/helper/bridge.o build/helper/main.o build/helper/status.o "$A/Frameworks/XUL" -F"$A/Frameworks" -framework GeckoView -framework Foundation -lc++ -L"$SDK/usr/lib/swift" -L"$S/lib/swift/iphoneos" -Wl,-e,_NSExtensionMain -Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/../../Frameworks -Wl,-rpath,@executable_path/../../Frameworks/GeckoView.framework -o build/helper/Helper
+iosclang build/helper/Helper.o build/helper/bridge.o build/helper/main.o build/helper/status.o "$A/Frameworks/XUL" -F"$A/Frameworks" -framework GeckoView -framework Foundation -lc++ -L"$SDK/usr/lib/swift" -L"$S/lib/swift/iphoneos" -Wl,-e,_NSExtensionMain -Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/../../Frameworks -Wl,-rpath,@executable_path/../../Frameworks/GeckoView.framework -o build/helper/Helper

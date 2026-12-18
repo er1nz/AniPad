@@ -1,11 +1,19 @@
 #import <Foundation/Foundation.h>
+#include <stdio.h>
 int main(int argc,char **argv){@autoreleasepool {
+ if (argc != 3) return 1;
+ NSString *base=[@(argv[2]) stringByAppendingPathComponent:@"Info.plist"];
+ NSDictionary *reynard=[NSDictionary dictionaryWithContentsOfFile:base];
+ if (![reynard[@"CFBundleShortVersionString"] isEqual:@"0.25.1"]) {
+    fprintf(stderr, "Expected Reynard 0.25.1 at %s\n", argv[2]);
+    return 2;
+ }
  NSString *root=@(argv[1]), *identifier=@"com.er1nz.Anipad";
  NSString *helper=[root stringByAppendingPathComponent:@"PlugIns/Reynard Helper.appex/Info.plist"];
  NSMutableDictionary *ext=[NSMutableDictionary dictionaryWithContentsOfFile:helper];
  if(![ext[@"CFBundleIdentifier"] isEqual:@"com.minh-ton.Reynard.Helper"])return 2;
  ext[@"CFBundleIdentifier"]=[identifier stringByAppendingString:@".Helper"];
- ext[@"CFBundleVersion"]=@"10003";ext[@"CFBundleShortVersionString"]=@"1.0.1";
+ ext[@"CFBundleVersion"]=@"10100";ext[@"CFBundleShortVersionString"]=@"1.1.0";
  if(![ext writeToFile:helper atomically:YES])return 3;
  NSMutableDictionary *info=[NSMutableDictionary dictionaryWithContentsOfFile:@"assets/Info.plist"];
  if (!info) return 4;

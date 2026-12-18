@@ -1,0 +1,9 @@
+case "$(uname -s)" in
+    Darwin)
+        if command -v xcrun >/dev/null 2>&1; then host=macos; else host=ios; fi
+        ;;
+    *)
+        echo 'iOS compilation is not configured on this host. Use scripts/prepare and scripts/smoke here; compile on macOS or iPad.' >&2
+        exit 1
+        ;;
+esac

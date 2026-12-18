@@ -4,12 +4,26 @@ app=build/Payload/AniPad.app
 cp build/AniPad "$app/AniPad"
 ldid -Sbuild/main.xml -Icom.er1nz.Anipad "$app/AniPad"
 sh scripts/signlibs "$app/Frameworks"
-llvm-objdump --macho --private-headers --dylibs-used "$app/AniPad" > build/inspect
-grep -q 'ARM64' build/inspect
-grep -q 'minos 15.0' build/inspect
+inspect_macho "$app/AniPad" > build/inspect
+grep -qi 'arm64' build/inspect
+grep -Eq 'minos[[:space:]]+15\.0([[:space:]]|$)' build/inspect
 grep -q 'LC_CODE_SIGNATURE' build/inspect
 ldid -e "$app/AniPad" | grep com.er1nz.Anipad
 ldid -e "$app/PlugIns/Reynard Helper.appex/Reynard Helper" | grep com.er1nz.Anipad.Helper
-(cd build && zip -1qr -FS ../dist/AniPad.ipa Payload)
-unzip -tq dist/AniPad.ipa
-sha256sum dist/AniPad.ipa
+inspect_macho "$app/PlugIns/Reynard Helper.appex/Reynard Helper" >build/inspect-helper
+grep -qi 'arm64' build/inspect-helper
+grep -Eq 'minos[[:space:]]+15\.0([[:space:]]|$)' build/inspect-helper
+grep -q LC_CODE_SIGNATURE build/inspect-helper
+
+tmp=$(mktemp -d "$PWD/dist/.anipad.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+sh scripts/archive build "$tmp/AniPad.ipa"
+if [ "$host" = ios ]; then
+    ANIPAD_DEVICE_SMOKE=1 TMPDIR="$D" sh scripts/smoke "$tmp/AniPad.ipa" "$app"
+else
+    sh scripts/smoke "$tmp/AniPad.ipa" "$app"
+fi
+mv "$tmp/AniPad.ipa" dist/AniPad.ipa
+. scripts/hash
+sha256 dist/AniPad.ipa >dist/AniPad.ipa.sha256
+cat dist/AniPad.ipa.sha256

@@ -1,3 +1,22 @@
+. scripts/host
+A=$(cat build/base)
+if [ "$host" = macos ]; then
+    export PATH="$PWD/vendor/macos/bin:$PATH"
+    SDK=${ANIPAD_SDK_ROOT:-$(xcrun --sdk iphoneos --show-sdk-path)}
+    swiftc=$(xcrun --find swiftc)
+    S=${ANIPAD_SWIFT_ROOT:-$(dirname "$(dirname "$swiftc")")}
+    D="$PWD/build"
+    swiftfront(){ "$S/bin/swiftc" -frontend -target arm64-apple-ios15.0 -sdk "$SDK" -module-cache-path "$PWD/build/cache" "$@"; }
+    iosclang(){ xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 -isysroot "$SDK" "$@"; }
+    hostclang(){ xcrun --sdk macosx clang "$@"; }
+    host_sign(){ :; }
+    undefined_symbols(){ xcrun nm -u "$@"; }
+    inspect_macho(){
+        xcrun lipo -archs "$1"
+        xcrun otool -l -L "$1"
+    }
+    return
+fi
 P=${ANIPAD_TOOLS_ROOT:-"$PWD/vendor/tools/var/jb/usr"}
 export PATH="$P/bin:$P/lib/llvm-16/bin:$PATH" DYLD_LIBRARY_PATH="$P/lib:$P/lib/llvm-16/lib" TMPDIR="$(pwd)/build"
 D=$(cat build/toolpath 2>/dev/null || true)
@@ -11,5 +30,9 @@ fi
 export DYLD_LIBRARY_PATH="$D" PATH="$P/lib/llvm-16/bin:$PATH"
 S=${ANIPAD_SWIFT_ROOT:-"$PWD/vendor/swift/var/jb/usr/lib/llvm-16"}
 SDK=${ANIPAD_SDK_ROOT:-"$PWD/vendor/sdks/iPhoneOS15.6.sdk"}
-A=$(cat build/base)
 swiftfront(){ "$S/bin/swift-frontend" -target arm64-apple-ios15.0 -sdk "$SDK" -module-cache-path "$PWD/build/cache" "$@"; }
+iosclang(){ clang -target arm64-apple-ios15.0 -isysroot "$SDK" "$@"; }
+hostclang(){ iosclang "$@"; }
+host_sign(){ ldid -S "$@"; }
+undefined_symbols(){ llvm-nm -u "$@"; }
+inspect_macho(){ llvm-objdump --macho --private-headers --dylibs-used "$@"; }

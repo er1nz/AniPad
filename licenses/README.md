@@ -6,9 +6,17 @@ Gecko 162.0 разработали Mozilla и участники проекта 
 
 В IPA также входят уведомления для [BlurUIKit](BlurUIKit-LICENSE), [ZIPFoundation](ZipFoundation-LICENSE) и [idevice](idevice-LICENSE).
 
-## Что не входит в IPA
+## Подключение и обновления
 
-[uBlock Origin](https://github.com/gorhill/uBlock) устанавливается отдельно из Mozilla Add-ons. [GPT-13](https://github.com/JKleissJL/GPT-13) служил примером при разработке оболочки.
+В AniPad 1.1.0 настройки DNS-over-HTTPS основаны на [реализации Reynard](https://github.com/minh-ton/reynard-browser/tree/b23e5bec6bf3e140294009400d06b2bcedaaa1b8/browser/Reynard/Client/Interface/Library/Settings/Sections/Privacy/DNSOverHTTPS). Запросы DNS выполняет Gecko. Список провайдеров и ссылки на их документацию приведены в [описании версии](../docs/changes-1.1.0.md).
+
+Для проверки обновлений AniPad запрашивает [публичные релизы проекта](https://github.com/er1nz/AniPad/releases). Контрольную сумму IPA приложение вычисляет с помощью CryptoKit из iPadOS.
+
+## Что устанавливается отдельно
+
+[uBlock Origin](https://github.com/gorhill/uBlock) устанавливается отдельно из Mozilla Add-ons.
+
+[GPT-13](https://github.com/JKleissJL/GPT-13) служил примером при разработке оболочки.
 
 ## Иконка
 

@@ -1,0 +1,14 @@
+sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$@"
+    else
+        shasum -a 256 "$@"
+    fi
+}
+sha256_check() {
+    actual=$(sha256 "$2") || return
+    if [ "${actual%% *}" != "$1" ]; then
+        printf 'SHA-256 mismatch: %s\n' "$2" >&2
+        return 1
+    fi
+}

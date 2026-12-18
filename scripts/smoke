@@ -1,11 +1,20 @@
+#!/bin/sh
 set -eu
-. scripts/env
-tmp=$(mktemp -d "$D/test.XXXXXX")
+cd "$(dirname "$0")/.."
+ipa=${1:-dist/AniPad.ipa}
+unzip -tq "$ipa"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/anipad-smoke.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-unzip -qq dist/AniPad.ipa -d "$tmp"
+unzip -qq "$ipa" 'Payload/AniPad.app/AniPad' 'Payload/AniPad.app/Frameworks/XUL' \
+    'Payload/AniPad.app/PlugIns/Reynard Helper.appex/Reynard Helper' -d "$tmp"
 app="$tmp/Payload/AniPad.app"
-cmp "$app/AniPad" build/Payload/AniPad.app/AniPad
-cmp "$app/Frameworks/XUL" build/Payload/AniPad.app/Frameworks/XUL
-# Run only the session constructor and version query with a plain test signature.
-ldid -S "$app/AniPad"
-"$app/AniPad" --check-bridge
+for f in AniPad Frameworks/XUL 'PlugIns/Reynard Helper.appex/Reynard Helper'; do
+    [ -s "$app/$f" ]
+    if [ -n "${2:-}" ]; then cmp "$app/$f" "$2/$f"; fi
+done
+if [ "${ANIPAD_DEVICE_SMOKE:-0}" = 1 ]; then
+    unzip -oq "$ipa" -d "$tmp"
+    ldid -S "$app/AniPad"
+    "$app/AniPad" --check-bridge
+fi
+printf '%s\n' "IPA archive and required executables verified: $ipa"

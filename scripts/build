@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+. scripts/host
+umask 022
 mkdir -p build dist
 
 if [ ! -f assets/Source.png ]; then
@@ -10,6 +12,8 @@ fi
 
 if [ -n "${ANIPAD_REYNARD_APP:-}" ]; then
     printf '%s\n' "$ANIPAD_REYNARD_APP" >build/base
+elif [ -d "$PWD/vendor/reynard-release/Payload/Reynard.app" ]; then
+    printf '%s\n' "$PWD/vendor/reynard-release/Payload/Reynard.app" >build/base
 else
     : >build/base
     for app in /var/containers/Bundle/Application/*/Reynard.app; do
@@ -33,4 +37,3 @@ sh scripts/module
 sh scripts/link
 sh scripts/stage
 sh scripts/package
-sh scripts/smoke

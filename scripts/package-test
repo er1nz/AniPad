@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/anipad-package-test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+app="$tmp/Payload/AniPad.app"
+helper='PlugIns/Reynard Helper.appex/Reynard Helper'
+mkdir -p "$app/Frameworks" "$app/$(dirname "$helper")"
+for f in AniPad Frameworks/XUL "$helper"; do printf '%s\n' "$f" >"$app/$f"; done
+sh scripts/archive "$tmp" "$tmp/first.ipa"
+touch -t 202505050505 "$app/AniPad"
+sh scripts/archive "$tmp" "$tmp/second.ipa"
+cmp "$tmp/first.ipa" "$tmp/second.ipa"
+ANIPAD_DEVICE_SMOKE=0 sh scripts/smoke "$tmp/first.ipa" "$app"
+rm "$app/$helper"
+sh scripts/archive "$tmp" "$tmp/missing.ipa"
+if ANIPAD_DEVICE_SMOKE=0 sh scripts/smoke "$tmp/missing.ipa" >"$tmp/log" 2>&1; then
+    echo 'Smoke accepted an archive without Helper' >&2
+    exit 1
+fi
+echo 'Archive reproducibility and missing-Helper check passed'

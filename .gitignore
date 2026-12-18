@@ -12,3 +12,12 @@
 .env.*
 AGENTS.md
 .codex/
+.omx/
+__pycache__/
+*.pyc
+*.tipa
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision

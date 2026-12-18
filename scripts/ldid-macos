@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+. scripts/hash
+[ "$(uname -s)" = Darwin ]
+arch=$(uname -m)
+case "$arch" in
+    arm64) digest=99b8c3052c188184e259b9c512f8ceb7c40ca89e44c99bb96b38c4bd635ff4df ;;
+    x86_64) digest=d15baf446b7908b202210f3d852e8ba794c6fba4d7f83fe55f9db89b2a2ff9f6 ;;
+    *) exit 1 ;;
+esac
+mkdir -p vendor/macos/bin
+bin=vendor/macos/bin/ldid
+if [ ! -f "$bin" ]; then
+    tmp=$(mktemp vendor/macos/bin/ldid.XXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+    curl -fsSL --retry 3 "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_$arch" -o "$tmp"
+    sha256_check "$digest" "$tmp"
+    chmod 755 "$tmp"
+    mv "$tmp" "$bin"
+fi
+sha256_check "$digest" "$bin"

@@ -30,6 +30,11 @@ int main(int argc,char **v) {
     }
 }
 OBJC
+if [ "$host" = macos ]; then
+    hostclang -Isrc -fobjc-arc -framework Foundation "$t/test.m" -o "$t/status"
+    "$t/status" "$t"
+    exit 0
+fi
 clang -target arm64-apple-ios15.0 -isysroot "$SDK" -Isrc -fobjc-arc -framework Foundation "$t/test.m" -o "$t/status"
 ldid -S "$t/status"
 "$t/status" "$t"

@@ -1,5 +1,5 @@
 set -eu
 . scripts/env
-clang -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -Os -c src/Runtime.m -o build/runtime.o
-swiftfront -O -emit-object -import-objc-header src/Runtime.h -disable-autolinking-runtime-compatibility -module-name AniPad -I build src/main.swift src/NowPlaying.swift -o build/app.o
-clang -target arm64-apple-ios15.0 -isysroot "$SDK" build/app.o build/runtime.o "$A/Frameworks/XUL" -F"$A/Frameworks" -framework GeckoView -framework MediaPlayer -L"$SDK/usr/lib/swift" -L"$S/lib/swift/iphoneos" -Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/Frameworks -Wl,-rpath,@loader_path/Frameworks -Wl,-rpath,@executable_path/Frameworks/GeckoView.framework -o build/AniPad
+iosclang -fobjc-arc -Os -c src/Runtime.m -o build/runtime.o
+swiftfront -I scripts/FetchABI -Xcc -Iscripts/FetchABI -O -emit-object -import-objc-header src/Runtime.h -disable-autolinking-runtime-compatibility -module-name AniPad -I build src/*.swift -o build/app.o
+iosclang build/app.o build/runtime.o "$A/Frameworks/XUL" -F"$A/Frameworks" -framework GeckoView -framework MediaPlayer -framework Network -framework CryptoKit -L"$SDK/usr/lib/swift" -L"$S/lib/swift/iphoneos" -Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/Frameworks -Wl,-rpath,@loader_path/Frameworks -Wl,-rpath,@executable_path/Frameworks/GeckoView.framework -o build/AniPad

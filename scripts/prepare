@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p vendor
+. scripts/hash
+src=vendor/reynard-browser
+if [ ! -e "$src" ]; then
+    git clone -c core.autocrlf=false -c core.longpaths=true --depth 1 --branch 0.25.1 https://github.com/minh-ton/reynard-browser.git "$src"
+fi
+[ "$(git -C "$src" rev-parse HEAD)" = b23e5bec6bf3e140294009400d06b2bcedaaa1b8 ] &&
+[ -z "$(git -C "$src" status --porcelain --untracked-files=normal)" ] ||
+    { echo "Expected a clean Reynard 0.25.1 checkout in $src" >&2; exit 1; }
+
+ipa=vendor/Reynard-TrollStore.tipa
+digest=c99a8665cb2363f46e5e6ce1fd5211c0d1cab5632e0281da2fcc04a8fee0ff3f
+if [ ! -f "$ipa" ]; then
+    download=$(mktemp vendor/Reynard.XXXXXX)
+    trap 'rm -f "$download"' EXIT
+    curl -fsSL --retry 3 https://github.com/minh-ton/reynard-browser/releases/download/0.25.1/Reynard-TrollStore.tipa -o "$download"
+    sha256_check "$digest" "$download"
+    mv "$download" "$ipa"
+fi
+sha256_check "$digest" "$ipa"
+tmp=$(mktemp -d vendor/reynard.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+unzip -q "$ipa" -d "$tmp"
+[ -f "$tmp/Payload/Reynard.app/Frameworks/XUL" ]
+rm -rf vendor/reynard-release
+mv "$tmp" vendor/reynard-release
+printf '%s\n' 'Reynard 0.25.1: vendor/reynard-release/Payload/Reynard.app'

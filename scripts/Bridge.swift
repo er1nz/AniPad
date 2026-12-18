@@ -1,7 +1,6 @@
 // Declaration-only placeholders for unused Gecko C interfaces. Never linked.
 import Foundation
-public typealias GeckoFetchFlags = [Int]
-public enum GeckoCacheMode { case `default` }
+@_exported import FetchABI
 public typealias GeckoOrientationLockResult = Int
 public typealias xpc_connection_t = NSObject
 public protocol SwiftEventDispatcher: AnyObject {}

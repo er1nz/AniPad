@@ -1,4 +1,4 @@
 set -eu
 . scripts/env
 mkdir -p build/module; for f in $(find vendor/reynard-browser/browser/GeckoView -name "*.swift"); do (echo "import Foundation"; sed "s/^nonisolated //g" "$f") > "build/module/$(basename "$f")"; done
-swiftfront -emit-module -module-name GeckoView -experimental-skip-non-inlinable-function-bodies-without-types scripts/Bridge.swift build/module/*.swift -o build/GeckoView.swiftmodule
+swiftfront -I scripts/FetchABI -Xcc -Iscripts/FetchABI -emit-module -module-name GeckoView -experimental-skip-non-inlinable-function-bodies-without-types scripts/Bridge.swift build/module/*.swift -o build/GeckoView.swiftmodule
