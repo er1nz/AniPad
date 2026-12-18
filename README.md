@@ -19,7 +19,7 @@
   <a href="https://github.com/er1nz/AniPad/releases/latest"><img alt="Скачать IPA" src="https://img.shields.io/badge/Скачать-IPA-f4a45f?style=for-the-badge&amp;logo=apple&amp;logoColor=white&amp;labelColor=73334b"></a>
 </p>
 
-https://github.com/user-attachments/assets/23b3414e-e433-4e96-bc35-c9f72970dfbb
+https://github.com/user-attachments/assets/e69bb8b3-498f-4b41-9a54-cffd5c38f741
 
 ---
 
