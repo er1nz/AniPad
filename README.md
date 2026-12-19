@@ -19,9 +19,10 @@
   <a href="https://github.com/er1nz/AniPad/releases/latest"><img alt="Скачать IPA" src="https://img.shields.io/badge/Скачать-IPA-f4a45f?style=for-the-badge&amp;logo=apple&amp;logoColor=white&amp;labelColor=73334b"></a>
 </p>
 
-<p align="center"> Залетайте в телеграм канал! (https://t.me/anipad1)
-
 https://github.com/user-attachments/assets/e69bb8b3-498f-4b41-9a54-cffd5c38f741
+<p align="center">
+  <b>Залетайте в наш <a href="https://t.me/anipad1">Telegram!</a></b>
+</p>
 
 ---
 
