@@ -8,7 +8,7 @@
   <img src="assets/readme-wordmark.svg" width="600" alt="AniPad">
 </h1>
 
-<p align="center"><b>AnimeLib · iPadOS · Gecko</b></p>
+<p align="center"><b>AnimeLib/Lib.social · iPadOS · Gecko</b></p>
 
 <p align="center">
   <a href="https://github.com/er1nz/AniPad/stargazers"><img alt="Stars" src="https://custom-icon-badges.demolab.com/github/stars/er1nz/AniPad?color=c84660&amp;labelColor=782a45&amp;style=for-the-badge&amp;logo=star&amp;label=Stars&amp;logoColor=white"></a>
@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/e69bb8b3-498f-4b41-9a54-cffd5c38f741
 
 ---
 
-AniPad открывает [AnimeLib](https://animelib.org/ru) на iPad в браузере на базе Reynard и Gecko. Каталог, плеер и ваш аккаунт остаются на сайте.
+AniPad открывает [AnimeLib](https://animelib.org/ru) и любой другой сайт Lib.social на iPad в браузере на базе Reynard и Gecko. Каталог, плеер и ваш аккаунт остаются на сайте.
 
 ## 1.1.0 · Connectivity
 
