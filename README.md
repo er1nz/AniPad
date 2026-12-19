@@ -36,13 +36,23 @@ AniPad запоминает, где вы остановились в каждо�
 
 [Что ещё изменилось в версии 1.2.0](https://github.com/er1nz/AniPad/releases/tag/v1.2.0)
 
-[![Что нового в AniPad 1.2.0 - открыть ролик со звуком](docs/anipad-1.2.0.webp)](https://github.com/er1nz/AniPad/releases/download/v1.2.0/AniPad-1.2.0-Quest-Voice.mp4)
+[![Что нового в AniPad 1.2.0 - открыть ролик со звуком](docs/anipad-1.2.0.webp)](https://er1nz.github.io/AniPad/)
 
-[Смотреть ролик со звуком · 56 секунд, MP4](https://github.com/er1nz/AniPad/releases/download/v1.2.0/AniPad-1.2.0-Quest-Voice.mp4)
+[Смотреть ролик со звуком · 56 секунд](https://er1nz.github.io/AniPad/)
+
+## Совместимость с iPadOS
+
+Для AniPad 1.2.0 (сборка 10200) нужен iPad с процессором ARM64 и установленным [TrollStore](https://github.com/opa334/TrollStore#supported-versions). **Активный джейлбрейк не нужен.**
+
+| iPadOS | Подходящие версии |
+| --- | --- |
+| 15 | Все версии 15.x, начиная с 15.0 |
+| 16 | С 16.0 по 16.6.1 включительно, а также 16.7 RC (сборка 20H18) |
+| 17 | Только 17.0 |
+
+Выпуск 16.7 и обновления 16.7.x не подходят. Последняя версия с поддержкой TrollStore - **iPadOS 17.0**. На 17.0.1 и новее установить AniPad через TrollStore нельзя.
 
 ## Установка на iPad
-
-Сборка 10200 рассчитана на iPad с ARM64 и iPadOS 15.0 или новее. Для установки нужен [TrollStore](https://github.com/opa334/TrollStore#supported-versions). Проверьте, поддерживает ли он вашу версию iPadOS.
 
 1. Скачайте [AniPad.ipa](https://github.com/er1nz/AniPad/releases/download/v1.2.0/AniPad.ipa).
 2. Откройте файл в TrollStore и нажмите **Install**.
