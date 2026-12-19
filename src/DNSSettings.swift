@@ -78,9 +78,9 @@ enum DNSSettings {
         #endif
     }
     #if canImport(GeckoView)
-    @MainActor static func check() async -> String {
+    @MainActor static func check(host: String = HomeSite.selected.host) async -> String {
         apply()
-        return await DNSProbe().run()
+        return await DNSProbe().run(host: host)
     }
     #endif
 }
@@ -89,7 +89,7 @@ enum DNSSettings {
 @MainActor private final class DNSProbe {
     private var completion: CheckedContinuation<String, Never>?
     private var timeout: Task<Void, Never>?
-    func run() async -> String {
+    func run(host: String) async -> String {
         await withCheckedContinuation { continuation in
             completion = continuation
             timeout = Task { [weak self] in
@@ -144,14 +144,14 @@ enum DNSSettings {
                         providerResult = "DoH-сервер ответил через HTTPS Gecko за \(Int((ProcessInfo.processInfo.systemUptime - start) * 1000)) мс. "
                     }
                     guard completion != nil else { return }
-                    let addresses = try await GeckoWebExecutor.resolve(Domains.selectedHost)
+                    let addresses = try await GeckoWebExecutor.resolve(host)
                     guard !addresses.isEmpty else {
                         finish("Gecko вернул пустой ответ DNS.")
                         return
                     }
                     let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
                     let detail = DNSSettings.mode == .system ? "Выбран системный DNS." : "Настройки DoH переданы Gecko. Режим и записи TRR можно сверить в таблице DNS Gecko."
-                    finish("\(providerResult)Gecko разрешил имя. Вся проверка заняла \(elapsed) мс. Возможен ответ из кэша. \(detail)")
+                    finish("\(providerResult)Gecko разрешил имя \(host). Вся проверка заняла \(elapsed) мс. Возможен ответ из кэша. \(detail)")
                 } catch {
                     let kind = (error as? WebRequestError)?.kind
                     let reason: String

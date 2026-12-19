@@ -6,9 +6,9 @@ unzip -tq "$ipa"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/anipad-smoke.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 unzip -qq "$ipa" 'Payload/AniPad.app/AniPad' 'Payload/AniPad.app/Frameworks/XUL' \
-    'Payload/AniPad.app/PlugIns/Reynard Helper.appex/Reynard Helper' -d "$tmp"
+    'Payload/AniPad.app/PlugIns/Reynard Helper.appex/Reynard Helper' 'Payload/AniPad.app/PlugIns/AniPadShare.appex/AniPadShare' -d "$tmp"
 app="$tmp/Payload/AniPad.app"
-for f in AniPad Frameworks/XUL 'PlugIns/Reynard Helper.appex/Reynard Helper'; do
+for f in AniPad Frameworks/XUL 'PlugIns/Reynard Helper.appex/Reynard Helper' 'PlugIns/AniPadShare.appex/AniPadShare'; do
     [ -s "$app/$f" ]
     if [ -n "${2:-}" ]; then cmp "$app/$f" "$2/$f"; fi
 done

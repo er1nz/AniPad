@@ -5,8 +5,9 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/anipad-package-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 app="$tmp/Payload/AniPad.app"
 helper='PlugIns/Reynard Helper.appex/Reynard Helper'
-mkdir -p "$app/Frameworks" "$app/$(dirname "$helper")"
-for f in AniPad Frameworks/XUL "$helper"; do printf '%s\n' "$f" >"$app/$f"; done
+share='PlugIns/AniPadShare.appex/AniPadShare'
+mkdir -p "$app/Frameworks" "$app/$(dirname "$helper")" "$app/$(dirname "$share")"
+for f in AniPad Frameworks/XUL "$helper" "$share"; do printf '%s\n' "$f" >"$app/$f"; done
 sh scripts/archive "$tmp" "$tmp/first.ipa"
 touch -t 202505050505 "$app/AniPad"
 sh scripts/archive "$tmp" "$tmp/second.ipa"
@@ -18,4 +19,11 @@ if ANIPAD_DEVICE_SMOKE=0 sh scripts/smoke "$tmp/missing.ipa" >"$tmp/log" 2>&1; t
     echo 'Smoke accepted an archive without Helper' >&2
     exit 1
 fi
-echo 'Archive reproducibility and missing-Helper check passed'
+printf '%s\n' "$helper" >"$app/$helper"
+rm "$app/$share"
+sh scripts/archive "$tmp" "$tmp/missing-share.ipa"
+if ANIPAD_DEVICE_SMOKE=0 sh scripts/smoke "$tmp/missing-share.ipa" >"$tmp/log" 2>&1; then
+    echo 'Smoke accepted an archive without Share extension' >&2
+    exit 1
+fi
+echo 'Archive reproducibility and missing-Helper/Share checks passed'

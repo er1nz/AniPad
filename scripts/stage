@@ -5,6 +5,7 @@ helper="PlugIns/Reynard Helper.appex"
 rm -rf build/Payload
 mkdir -p "$app/PlugIns" "$app/Notices"
 cp -R "$A/Frameworks" "$app/"
+python3 scripts/proxy-bridge.py "$app/Frameworks/GeckoView.framework/Frameworks"
 mkdir -p "$app/$helper"
 sh scripts/helper
 cp "$A/$helper/Info.plist" "$app/$helper/"
@@ -13,6 +14,7 @@ storage=Frameworks/GeckoView.framework/Frameworks/chrome/toolkit/content/extensi
 cp "$A/$storage" "$app/$storage"
 cmp "$A/$storage" "$app/$storage"
 sh scripts/icons
+sh scripts/share
 cp assets/AppIcon.appiconset/*.png "$app/"
 cp vendor/reynard-browser/LICENSE* "$app/Notices/"
 cp "$A"/*-LICENSE "$app/Notices/"

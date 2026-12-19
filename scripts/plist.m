@@ -13,7 +13,7 @@ int main(int argc,char **argv){@autoreleasepool {
  NSMutableDictionary *ext=[NSMutableDictionary dictionaryWithContentsOfFile:helper];
  if(![ext[@"CFBundleIdentifier"] isEqual:@"com.minh-ton.Reynard.Helper"])return 2;
  ext[@"CFBundleIdentifier"]=[identifier stringByAppendingString:@".Helper"];
- ext[@"CFBundleVersion"]=@"10100";ext[@"CFBundleShortVersionString"]=@"1.1.0";
+ ext[@"CFBundleVersion"]=@"10200";ext[@"CFBundleShortVersionString"]=@"1.2.0";
  if(![ext writeToFile:helper atomically:YES])return 3;
  NSMutableDictionary *info=[NSMutableDictionary dictionaryWithContentsOfFile:@"assets/Info.plist"];
  if (!info) return 4;
@@ -26,7 +26,12 @@ int main(int argc,char **argv){@autoreleasepool {
  info[@"CFBundleIcons~ipad"]=@{@"CFBundlePrimaryIcon":@{@"CFBundleIconFiles":pad}};
  info[@"CFBundleVersion"]=ext[@"CFBundleVersion"];
  info[@"CFBundleShortVersionString"]=ext[@"CFBundleShortVersionString"];
+ NSString *sharePath=[root stringByAppendingPathComponent:@"PlugIns/AniPadShare.appex/Info.plist"];
+ NSMutableDictionary *share=[NSMutableDictionary dictionaryWithContentsOfFile:sharePath];
+ if(![share[@"CFBundleIdentifier"] isEqual:@"com.er1nz.Anipad.Share"])return 5;
+ share[@"CFBundleVersion"]=ext[@"CFBundleVersion"];
+ share[@"CFBundleShortVersionString"]=ext[@"CFBundleShortVersionString"];
+ if(![share writeToFile:sharePath atomically:YES])return 5;
  [info removeObjectForKey:@"UIUserInterfaceStyle"];
- info[@"UIApplicationSceneManifest"]=@{@"UIApplicationSupportsMultipleScenes":@NO,@"UISceneConfigurations":@{@"UIWindowSceneSessionRoleApplication":@[@{@"UISceneConfigurationName":@"Default Configuration",@"UISceneDelegateClassName":@"AniPad.SceneDelegate"}]}};
  return [info writeToFile:[root stringByAppendingPathComponent:@"Info.plist"] atomically:YES]?0:4;
 }}

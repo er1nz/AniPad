@@ -11,7 +11,18 @@ final class DiagnosticsController: SettingsTable {
     private var dns = "Нет результата"
     private var addon = "Нет данных"
     private var probes = [MirrorProbe]()
+    private var videoProbes = [MirrorProbe]()
     private var checked = false
+    private var currentHost: String {
+        guard let raw = site?.current, let url = URL(string: raw),
+              Domains.isSite(url), let host = url.host else { return HomeSite.selected.host }
+        return host
+    }
+    private var checkedHosts: [String] {
+        var hosts = [currentHost]
+        for host in Domains.hosts + HomeSite.allCases.map({ $0.host }) where !hosts.contains(host) { hosts.append(host) }
+        return hosts
+    }
     init(site: Site) {
         self.site = site
         super.init("Диагностика соединения")
@@ -44,6 +55,7 @@ final class DiagnosticsController: SettingsTable {
         network = "Проверяем…"
         dns = "Проверяем…"
         probes = []
+        videoProbes = []
         let path = NWPathMonitor()
         monitor = path
         path.pathUpdateHandler = { [weak self, weak path] state in
@@ -56,25 +68,29 @@ final class DiagnosticsController: SettingsTable {
             }
         }
         path.start(queue: DispatchQueue.global(qos: .utility))
+        let host = currentHost
+        let hosts = checkedHosts
         task = Task { [weak self] in
-            async let dnsCheck = DNSSettings.check()
-            async let mirrors = MirrorManager.shared.checkAll()
+            async let dnsCheck = DNSSettings.check(host: host)
+            async let mirrors = MirrorManager.shared.checkAll(hosts: hosts)
+            async let video = MirrorManager.shared.checkVideoServices()
             let status: String
             do {
                 let item = try await AddonRuntime.shared.list().first { $0.id == blocker }
                 status = item.map { $0.metaData.enabled ? "Включён" : "Отключён" } ?? "Не установлен"
             } catch { status = "Не удалось получить состояние расширения" }
-            let (answer, results) = await (dnsCheck, mirrors)
+            let (answer, results, videoResults) = await (dnsCheck, mirrors, video)
             guard !Task.isCancelled, let self = self else { return }
             self.monitor?.cancel()
             self.monitor = nil
             self.dns = answer
             self.addon = status
             self.probes = results
-            if results.contains(where: { $0.available }) {
-                self.network = "Есть доступ к AnimeLib по HTTPS"
+            self.videoProbes = videoResults
+            if results.first(where: { $0.host == host })?.available == true {
+                self.network = "Есть доступ к \(host) по HTTPS через Gecko"
             } else if !self.offline {
-                self.network = "Доступ к AnimeLib не подтверждён. Причина может быть на стороне сайта."
+                self.network = "Доступ к \(host) не подтверждён. Подробности в результатах HTTPS."
             }
             self.task = nil
             self.render()
@@ -82,8 +98,8 @@ final class DiagnosticsController: SettingsTable {
         render()
     }
     private func render() {
-        let host = site.flatMap { URL(string: $0.current)?.host } ?? Domains.selectedHost
-        let results = Domains.hosts.map { domain -> Row in
+        let host = currentHost
+        let results = checkedHosts.map { domain -> Row in
             let probe = probes.first { $0.host == domain }
             let symbol = probe.map { $0.available ? "checkmark.circle" : "exclamationmark.triangle" } ?? "circle"
             return Row(domain, symbol, probe?.summary ?? (task == nil ? "Нет результата" : "Проверяем…"))
@@ -99,14 +115,18 @@ final class DiagnosticsController: SettingsTable {
                 Row("DNS в Gecko", "lock.shield", DNSSettings.summary + "\n" + dns),
                 Row("Последняя ошибка страницы", "safari", site?.lastIssue ?? "Нет зарегистрированных ошибок")
             ]),
-            ("HTTPS через сеть iPadOS", results),
+            ("Сайты Lib и зеркала через HTTPS Gecko", results),
+            ("Видеосервисы по HTTPS", MirrorManager.videoHosts.map { domain in
+                let result = videoProbes.first { $0.host == domain }
+                return Row(domain, "play.rectangle", result?.summary ?? "Нет результата")
+            } + [Row("Что проверяется", "info.circle", "HTTPS-доступ к домену сервиса. Конкретная серия и CDN могут быть недоступны даже при успешной проверке. Перенаправления показаны как HTTP 3xx.")]),
             ("Приложение", [
                 Row("AniPad", "info.circle", AppInfo.version),
                 Row("Gecko", "globe", GeckoRuntime.version),
                 Row("iPadOS", "ipad", UIDevice.current.systemVersion),
                 Row("Helper и JIT", "cpu", AniPadJITStatus() + "\nФлаг проверяется при запуске вкладки. Время работы JIT неизвестно."),
                 Row("uBlock Origin", "shield", addon),
-                Row("Видеосервисы", "play.rectangle", "Gecko не сообщает адрес активного видеосервиса. Проверьте воспроизведение в плеере.")
+                Row("Проверка воспроизведения", "play.rectangle", "Доступность конкретной серии проверяется в плеере.")
             ])
         ]
     }

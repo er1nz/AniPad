@@ -2,4 +2,4 @@ set -eu
 . scripts/env
 iosclang -fobjc-arc -Os -c src/Runtime.m -o build/runtime.o
 swiftfront -I scripts/FetchABI -Xcc -Iscripts/FetchABI -O -emit-object -import-objc-header src/Runtime.h -disable-autolinking-runtime-compatibility -module-name AniPad -I build src/*.swift -o build/app.o
-iosclang build/app.o build/runtime.o "$A/Frameworks/XUL" -F"$A/Frameworks" -framework GeckoView -framework MediaPlayer -framework Network -framework CryptoKit -L"$SDK/usr/lib/swift" -L"$S/lib/swift/iphoneos" -Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/Frameworks -Wl,-rpath,@loader_path/Frameworks -Wl,-rpath,@executable_path/Frameworks/GeckoView.framework -o build/AniPad
+iosclang build/app.o build/runtime.o "$A/Frameworks/XUL" -F"$A/Frameworks" -framework GeckoView -framework MediaPlayer -framework Network -framework CryptoKit -framework AVKit -framework LocalAuthentication -framework Security -L"$SDK/usr/lib/swift" -L"$S/lib/swift/iphoneos" -Wl,-rpath,/usr/lib/swift -Wl,-rpath,@executable_path/Frameworks -Wl,-rpath,@loader_path/Frameworks -Wl,-rpath,@executable_path/Frameworks/GeckoView.framework -o build/AniPad

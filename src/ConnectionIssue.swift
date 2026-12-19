@@ -1,6 +1,16 @@
 import Foundation
 
 enum ConnectionIssue {
+    static func proxyMessage(_ kind: String) -> String {
+        switch kind {
+        case "unknownProxyHost": return "Не удалось определить IP-адрес прокси. Проверьте адрес сервера и DNS."
+        case "proxyConnectionRefused": return "Прокси отклонил подключение. Проверьте адрес и порт."
+        case "netTimeout": return "Время ожидания истекло. Прокси или сайт не ответил."
+        case "unknown", "netInterrupt", "netReset", "connectionRefused":
+            return "Не удалось установить соединение. Проверьте адрес, порт и данные для входа. Причина может быть и на стороне сайта."
+        default: return message(kind)
+        }
+    }
     static func canRetry(_ kind: String) -> Bool {
         ["unknownHost", "netInterrupt", "netTimeout", "connectionRefused", "netReset"].contains(kind)
     }

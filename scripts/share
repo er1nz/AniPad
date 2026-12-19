@@ -1,0 +1,9 @@
+set -eu
+. scripts/env
+app=build/Payload/AniPad.app
+share="$app/PlugIns/AniPadShare.appex"
+mkdir -p "$share"
+swiftfront -application-extension -import-objc-header src/share/OpenAniPad.h -O -emit-object -disable-autolinking-runtime-compatibility -module-name AniPadShare src/LinkPolicy.swift src/share/ShareController.swift -o build/share.o
+iosclang build/share.o -fapplication-extension -Wl,-e,_NSExtensionMain -framework UIKit -framework Foundation -framework UniformTypeIdentifiers -L"$SDK/usr/lib/swift" -Wl,-rpath,/usr/lib/swift -o "$share/AniPadShare"
+cp src/share/Info.plist "$share/"
+ldid -Ssrc/share/Share.entitlements -Icom.er1nz.Anipad.Share "$share/AniPadShare"

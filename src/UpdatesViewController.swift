@@ -39,7 +39,8 @@ private final class UpdateService: NSObject, URLSessionDownloadDelegate {
         guard !busy else { return }
         let defaults = UserDefaults.standard
         if automatic {
-            guard defaults.bool(forKey: "updates.automatic"),
+            guard TrafficSettings.allowsAutomaticUpdateCheck,
+                  defaults.bool(forKey: "updates.automatic"),
                   Date().timeIntervalSince1970 - defaults.double(forKey: "updates.lastCheck") >= 86400 else { return }
         }
         busy = true
@@ -58,7 +59,7 @@ private final class UpdateService: NSObject, URLSessionDownloadDelegate {
                 guard http.statusCode == 200 else { publish("GitHub вернул HTTP \(http.statusCode). Попробуйте позже.", finished: true); return }
                 let release = try JSONDecoder().decode(UpdateRelease.self, from: data)
                 guard !release.draft, !release.prerelease, let version = UpdateVersion(release.tag_name), version.prerelease.isEmpty,
-                      let current = UpdateVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0") else {
+                      let current = UpdateVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0") else {
                     publish("Не удалось определить версию релиза", finished: true); return
                 }
                 await MainActor.run {
@@ -86,7 +87,7 @@ private final class UpdateService: NSObject, URLSessionDownloadDelegate {
     func startDownload() {
         guard !busy, let release = release, let asset = release.ipa,
               let candidate = UpdateVersion(release.tag_name),
-              let current = UpdateVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"), candidate > current else { return }
+              let current = UpdateVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0"), candidate > current else { return }
         busy = true
         progress = 0
         verifiedFile = nil

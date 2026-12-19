@@ -7,6 +7,7 @@ from xml.parsers.expat import ExpatError
 
 APP = "Payload/AniPad.app/"
 HELPER = APP + "PlugIns/Reynard Helper.appex/"
+SHARE = APP + "PlugIns/AniPadShare.appex/"
 
 
 def verify_macho(data, minimum, entitlements=None):
@@ -82,10 +83,13 @@ def expected_entitlements(suffix):
         "application-identifier": identifier,
         "com.apple.private.security.container-required": identifier,
         "com.apple.security.application-groups": ["group.com.er1nz.Anipad.runtime"],
-        "com.apple.developer.kernel.extended-virtual-addressing": True,
-        "com.apple.developer.kernel.increased-memory-limit": True,
     }
-    if suffix:
+    if suffix != ".Share":
+        result.update({
+            "com.apple.developer.kernel.extended-virtual-addressing": True,
+            "com.apple.developer.kernel.increased-memory-limit": True,
+        })
+    if suffix == ".Helper":
         result.update({"get-task-allow": True, "platform-application": True})
     return result
 
@@ -95,16 +99,37 @@ def verify_ipa(path):
         names = ipa.namelist()
         if len(set(names)) != len(names):
             raise ValueError("archive contains duplicate entries")
-        for root, name, suffix in ((APP, "AniPad", ""), (HELPER, "Reynard Helper", ".Helper")):
+        for root, name, suffix in ((APP, "AniPad", ""), (HELPER, "Reynard Helper", ".Helper"),
+                                   (SHARE, "AniPadShare", ".Share")):
             info = plistlib.loads(ipa.read(root + "Info.plist"))
             expected = {
                 "CFBundleIdentifier": "com.er1nz.Anipad" + suffix,
-                "CFBundleShortVersionString": "1.1.0",
-                "CFBundleVersion": "10100",
+                "CFBundleShortVersionString": "1.2.0",
+                "CFBundleVersion": "10200",
                 "CFBundleExecutable": name,
             }
-            if root == APP:
+            if root in (APP, SHARE):
                 expected["MinimumOSVersion"] = "15.0"
+            if root == APP:
+                reason = info.get("NSFaceIDUsageDescription")
+                modes = info.get("UIBackgroundModes")
+                if not isinstance(reason, str) or not reason.strip():
+                    raise ValueError("invalid Face ID usage description")
+                if not isinstance(modes, list) or "audio" not in modes:
+                    raise ValueError("missing background audio mode")
+            if root == APP and not any("anipad" in entry.get("CFBundleURLSchemes", [])
+                                       for entry in info.get("CFBundleURLTypes", [])):
+                raise ValueError("missing AniPad URL scheme")
+            if root == SHARE:
+                extension = info.get("NSExtension", {})
+                if extension.get("NSExtensionPointIdentifier") != "com.apple.share-services":
+                    raise ValueError("unexpected share extension point")
+                if extension.get("NSExtensionPrincipalClass") != "ShareController":
+                    raise ValueError("unexpected share extension controller")
+                rule = extension.get("NSExtensionAttributes", {}).get("NSExtensionActivationRule")
+                if rule != {"NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+                            "NSExtensionActivationSupportsText": True}:
+                    raise ValueError("unexpected share activation rule")
             for key, value in expected.items():
                 if info.get(key) != value:
                     raise ValueError(f"{root}Info.plist: {key}: expected {value!r}, got {info.get(key)!r}")
@@ -130,4 +155,4 @@ if __name__ == "__main__":
         verify_ipa(sys.argv[1])
     except (OSError, KeyError, ValueError, BadZipFile) as exc:
         sys.exit(f"IPA verification failed: {exc}")
-    print("Verified AniPad 1.1.0 (10100), IDs, ARM64 app/Helper/GeckoView/XUL, iOS minimums, signing entitlements and ZIP integrity (not cryptographic signature verification)")
+    print("Verified AniPad 1.2.0 (10200), IDs, ARM64 app/Helper/Share/GeckoView/XUL, iOS minimums, signing entitlements and ZIP integrity (not cryptographic signature verification)")

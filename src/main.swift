@@ -56,24 +56,38 @@ final class GeckoPanel: UIViewController, NavigationDelegate, ContentDelegate, P
     }
 }
 
-final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
-    var window: UIWindow?
-    private lazy var browser = Site()
-    func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
-               options: UIScene.ConnectionOptions) {
-        guard let scene = scene as? UIWindowScene else { return }
-        let win = UIWindow(windowScene: scene)
-        win.rootViewController = browser
-        window = win
-        win.makeKeyAndVisible()
+final class Site: UIViewController, NavigationDelegate, ContentDelegate, ProgressDelegate, MediaSessionDelegate, AddonEmbedderDelegate, ScrollDelegate {
+    var launchURL: URL?
+    var pendingAction: QuickAction?
+    private var toolbarScroll = ToolbarScrollState()
+    private(set) var sessionURL: URL?
+    private var recordableURL: URL? {
+        sessionURL.flatMap { HistoryPolicy.allows($0, privateWindow: isPrivate) ? $0 : nil }
     }
-    func sceneDidBecomeActive(_ scene: UIScene) { browser.active(true) }
-    func sceneDidEnterBackground(_ scene: UIScene) { browser.active(false) }
-}
+    let isPrivate: Bool
+    init(privateWindow: Bool = false) {
+        isPrivate = privateWindow
+        page = Site.makePage(privateWindow: privateWindow)
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
 
-final class Site: UIViewController, NavigationDelegate, ContentDelegate, ProgressDelegate, MediaSessionDelegate, AddonEmbedderDelegate {
+    func switchPrivacy(_ enabled: Bool, destination: URL? = nil) {
+        if enabled == isPrivate {
+            if let url = destination { openLink(url) }
+            return
+        }
+        guard let window = view.window else { return }
+        let next = Site(privateWindow: enabled)
+        next.launchURL = destination
+        disconnect()
+        window.rootViewController = next
+    }
+    private var progress: PlaybackProgress?
+    private var checkpoint: Timer?
+    private var hasSample = false
     private let surface = GeckoView(frame: .zero)
-    private static func makePage() -> GeckoSession {
+    private static func makePage(privateWindow: Bool) -> GeckoSession {
         // AnimeLib selects the Safari-only fullscreen API on an iPad UA.
         let version = (GeckoRuntime.version.split(separator:".").first.map(String.init) ?? "162") + ".0"
         let agent = "Mozilla/5.0 (Android 15; Tablet; rv:" + version + ") Gecko/" + version + " Firefox/" + version
@@ -81,9 +95,10 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
             appVersionOverride:"5.0 (Android 15)", oscpuOverride:"Linux armv81",
             buildIDOverride:nil, userAgentMode:0, viewportMode:0)
         return GeckoSession(settings:GeckoSessionSettings(websiteMode:tablet,
-            pageZoom:.default, language:LanguageSetting(codes:["ru","en"])))
+            pageZoom:PageZoomSetting(level: AppearancePreferences.zoom), language:LanguageSetting(codes:["ru","en"])),
+            isPrivateMode: privateWindow)
     }
-    private let page = Site.makePage()
+    private let page: GeckoSession
     private let spinner = UIActivityIndicatorView(style:.large)
     private var requested = false
     private var isActive = false
@@ -95,15 +110,23 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
     private func startIfReady() {
         guard !requested, view.window != nil, surface.bounds.width > 0, surface.bounds.height > 0 else { return }
         requested = true
+        nowPlaying.onPoster = { [weak self] poster in
+            if let url = self?.recordableURL { Library.record(url, cover: poster.absoluteString) }
+        }
+        ProxySettings.apply()
         DNSSettings.apply()
-        GeckoWebExecutor.speculativeConnect(home)
+        TrafficSettings.apply()
+        let destination = launchURL?.absoluteString ?? home
+        launchURL = nil
+        current = destination
+        if !isPrivate && TrafficSettings.allowsPreconnect { GeckoWebExecutor.speculativeConnect(destination) }
         spinner.startAnimating()
         page.open()
         surface.session = page
         page.setAddonTabActive(true)
         active(true)
         syncOrientation()
-        page.load(home)
+        page.load(destination)
         UpdatesViewController.checkAutomatically()
     }
     private func syncOrientation() {
@@ -113,10 +136,13 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         page.notifyScreenOrientationChanged(to:next)
     }
     private var failover: Task<Void, Never>?
+    private let mirrors = MirrorManager()
     private var loadingURL: URL?
     private(set) var lastIssue: String?
     func onPageStart(session:GeckoSession,url:String) {
         if url.hasPrefix("https://") {
+            track(nil)
+            revealPanel()
             failover?.cancel()
             loadingURL = URL(string: url)
             began = true
@@ -126,17 +152,17 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         if began || arrived || !success { spinner.stopAnimating() }
         if success, let url = loadingURL, Domains.isSite(url), url.host == URL(string: current)?.host {
             lastIssue = nil
-            Domains.markWorking(url)
+            if !isPrivate { Domains.markWorking(url) }
         }
     }
     func onLoadError(session:GeckoSession, error:WebRequestError) -> String? {
         spinner.stopAnimating()
         lastIssue = ConnectionIssue.message(error.kind.rawValue)
         guard ConnectionIssue.canRetry(error.kind.rawValue), !playing, !full,
-              let url = error.uri.flatMap(URL.init(string:)), Domains.isSite(url) else { return nil }
+              let url = error.uri.flatMap(URL.init(string:)), Domains.isAnimeLib(url) else { return nil }
         failover?.cancel()
         failover = Task { [weak self] in
-            guard let next = await MirrorManager.shared.fallback(from: url, playing: false),
+            guard let next = await self?.mirrors.fallback(from: url, playing: false),
                   !Task.isCancelled, let self = self, !self.playing, !self.full,
                   MirrorManager.shared.autoSwitch else { return }
             self.openMirror(next)
@@ -162,7 +188,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         let panel = GeckoPanel(url: url, title: "Фильтры uBlock Origin")
         present(UINavigationController(rootViewController:panel),animated:true)
     }
-    private let nowPlaying = NowPlaying()
+    let nowPlaying = NowPlaying()
     private var playing = false
     var canSwitch: Bool { !playing && !full }
     private var playback = "Нет событий"
@@ -176,13 +202,22 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
 
     override var prefersStatusBarHidden: Bool { full }
     override var prefersHomeIndicatorAutoHidden: Bool { full }
+    override var keyCommands: [UIKeyCommand]? { presentedViewController == nil ? browserCommands : [] }
+    @objc func forward() { page.goForward() }
+    @objc private func proxyChanged() { nowPlaying.cancelArtwork() }
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        controls.overrideUserInterfaceStyle = .dark
-        controls.tintColor = .white
+        NotificationCenter.default.addObserver(self, selector: #selector(proxyChanged),
+            name: ProxySettings.didChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyAppearance),
+            name: AppearancePreferences.didChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyAppearance),
+            name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
+        applyAppearance()
         back.accessibilityLabel = "Назад"
-        more.accessibilityLabel = "Настройки"
+        if isPrivate { more.image = UIImage(systemName: "lock.circle.fill") }
+        more.accessibilityLabel = isPrivate ? "Настройки приватного окна" : "Настройки"
         controls.items = [back, .flexibleSpace(), UIBarButtonItem(barButtonSystemItem:.refresh,
             target:self, action:#selector(refresh)), .flexibleSpace(), more]
         view.addSubview(surface)
@@ -192,6 +227,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         page.navigationDelegate = self
         page.mediaSessionDelegate = self
         page.progressDelegate = self
+        page.scrollDelegate = self
         spinner.hidesWhenStopped = true
         view.addSubview(spinner)
         spinner.startAnimating()
@@ -199,8 +235,14 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         var rect = view.safeAreaLayoutGuide.layoutFrame
-        controls.frame = CGRect(x:rect.minX,y:rect.maxY-44,width:rect.width,height:44)
-        rect.size.height = max(0,rect.height-44)
+        let hidden = toolbarScroll.hidden
+        let height: CGFloat = 44
+        controls.frame = CGRect(x: rect.minX, y: hidden ? view.bounds.maxY : rect.maxY - height,
+                                width: rect.width, height: height)
+        controls.isHidden = full
+        controls.isUserInteractionEnabled = !hidden
+        controls.accessibilityElementsHidden = hidden
+        if !hidden { rect.size.height = max(0, rect.height - height) }
         surface.frame = full ? view.bounds : rect
         spinner.center = CGPoint(x:view.bounds.midX,y:view.bounds.midY)
         startIfReady()
@@ -208,15 +250,59 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
     }
     override func viewDidAppear(_ animated:Bool) {
         super.viewDidAppear(animated)
+        applyAppearance()
         view.layoutIfNeeded()
         startIfReady()
+        if let action = pendingAction {
+            pendingAction = nil
+            performQuickAction(action)
+        }
+    }
+    @objc private func applyAppearance() {
+        AppearancePreferences.apply(window: view.window, toolbar: controls, session: page)
+        revealPanel()
+    }
+    private func revealPanel() {
+        let wasHidden = toolbarScroll.hidden
+        toolbarScroll.reset()
+        if wasHidden { updatePanelLayout() }
+    }
+    private func updatePanelLayout() {
+        view.setNeedsLayout()
+        guard !full, view.window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+        UIView.animate(withDuration: 0.24, delay: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut]) {
+            self.view.layoutIfNeeded()
+        }
+    }
+    func onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
+        let previous = toolbarScroll.hidden
+        let hidden = toolbarScroll.update(y: scrollY, enabled: AppearancePreferences.hidesPanel &&
+            !UIAccessibility.isVoiceOverRunning, fullscreen: full)
+        if previous != hidden { updatePanelLayout() }
+    }
+    func disconnect() {
+        failover?.cancel()
+        stopTracking()
+        nowPlaying.clear()
+        guard page.isOpen() else { return }
+        page.setAddonTabActive(false)
+        surface.session = nil
+        page.close()
+        requested = false
+        isActive = false
     }
     func active(_ on:Bool) {
-        if !on { failover?.cancel() }
+        if on {
+            nowPlaying.checkSleepTimer()
+            AddonRuntime.shared.delegate = self
+        }
+        if !on { failover?.cancel(); saveProgress() }
         if on && !requested && isViewLoaded { startIfReady() }
         guard page.isOpen() else { return }
         guard on != isActive else { return }
         isActive = on
+        page.setAddonTabActive(on)
         page.setActive(on)
         page.setFocused(on)
     }
@@ -227,11 +313,11 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
     }
     @objc func refresh() {
         failover?.cancel()
-        MirrorManager.shared.resetFailover()
+        mirrors.resetFailover()
         page.reload()
     }
     func openMirror(_ url: URL) {
-        guard canSwitch, Domains.isSite(url), let host = url.host else { return }
+        guard canSwitch, Domains.isAnimeLib(url), let host = url.host else { return }
         failover?.cancel()
         Domains.selectedHost = host
         page.load(url.absoluteString)
@@ -239,6 +325,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
     func onFullScreen(session: GeckoSession, fullScreen: Bool) {
         if fullScreen { view.endEditing(true) }
         full = fullScreen
+        revealPanel()
         controls.isHidden = full
         page.setFocused(true)
         setNeedsStatusBarAppearanceUpdate()
@@ -252,7 +339,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
     private var trailerOrigin = UserDefaults.standard.string(forKey:"temporaryTrailerOrigin")
     private func updateTrailerPolicy(_ location: URL?, permissions: [ContentPermission]) {
         let next: String?
-        if let location = location, Domains.isSite(location), let host = location.host,
+        if let location = location, Domains.isAnimeLib(location), let host = location.host,
            location.pathComponents.dropLast().last == "anime", location.port == nil {
             next = "https://" + host
         } else { next = nil }
@@ -274,7 +361,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         if Domains.isInternal(url) {
             if request.hasUserGesture {
                 failover?.cancel()
-                MirrorManager.shared.resetFailover()
+                mirrors.resetFailover()
             }
             return .allow
         }
@@ -287,24 +374,31 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         return nil
     }
     func onLocationChange(session:GeckoSession,url:String?,permissions:[ContentPermission]) {
-        updateTrailerPolicy(url.flatMap { URL(string: $0) }, permissions: permissions)
-        guard let raw = url, var parts = URLComponents(string:raw),
-              let location = parts.url, Domains.isSite(location) else { return }
+        if !isPrivate { updateTrailerPolicy(url.flatMap { URL(string: $0) }, permissions: permissions) }
+        guard let raw = url, let location = URL(string: raw), Domains.isSite(location) else {
+            sessionURL = nil
+            track(nil)
+            return
+        }
         arrived = true
-        parts.query = nil
-        parts.fragment = nil
-        guard let path = parts.string else { return }
+        sessionURL = LinkPolicy.clean(location)
+        if progress == nil || sessionURL?.absoluteString != current { track(PlaybackProgress(recordableURL, number: nil)) }
+        saveSessionPage()
+        if playing, let url = recordableURL { SessionPages.rememberPlayback(url) }
+        nowPlaying.updateLocation(Domains.isAnimeLib(location) ? sessionURL : nil)
+        guard let path = sessionURL?.absoluteString else { current = home; return }
         current = path
-        if let name = path.split(separator:"/").last, name != "ru", path.contains("/anime/") {
-            add(path,to:"history")
+        guard let visible = recordableURL else { return }
+        BookmarkStore.opened(visible)
+        if let name = path.split(separator:"/").last, name != "ru",
+           path.contains("/anime/") || path.contains("/manga/") || path.contains("/book/") {
+            Library.addHistory(visible)
         }
     }
-    private func add(_ path:String,to key:String) {
-        var entries = store.stringArray(forKey:key) ?? []
-        guard entries.first != path else { return }
-        entries.removeAll { $0 == path }
-        entries.insert(path,at:0)
-        store.set(Array(entries.prefix(key == "history" ? 100 : 500)),forKey:key)
+    func saveSessionPage() {
+        if let url = recordableURL, let id = view.window?.windowScene?.session.persistentIdentifier {
+            SessionPages.save(url, window: id)
+        }
     }
     private func show(_ title:String,_ message:String) {
         let a = UIAlertController(title:title,message:message,preferredStyle:.alert)
@@ -317,15 +411,30 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         present(a,animated:true)
     }
     func openLink(_ url: URL) {
+        guard requested else { launchURL = url; return }
+        if full { page.exitFullScreen() }
         failover?.cancel()
-        MirrorManager.shared.resetFailover()
+        mirrors.resetFailover()
         page.load(url.absoluteString)
     }
-    var isSaved: Bool { (store.stringArray(forKey: "saved") ?? []).contains(current) }
-    func toggleBookmark() {
-        if isSaved {
-            store.set(store.stringArray(forKey: "saved")?.filter { $0 != current }, forKey: "saved")
-        } else { add(current, to: "saved") }
+    func resumeWatch(_ url: URL) {
+        guard sessionURL != url || !arrived else {
+            nowPlaying.resumeIfPaused()
+            return
+        }
+        openLink(url)
+    }
+    var isSaved: Bool { !isPrivate && sessionURL.map(BookmarkStore.contains) == true }
+    @discardableResult func toggleBookmark(presenting presenter: UIViewController) -> Bool {
+        guard !isPrivate, let url = sessionURL else { return false }
+        guard BookmarkStore.toggle(url) else {
+            let alert = UIAlertController(title: "Достигнут лимит закладок", message: "Можно сохранить до 500 закладок. Удалите одну и повторите попытку.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+            presenter.present(alert, animated: true)
+            return false
+        }
+        if !isSaved { Library.prune() }
+        return true
     }
     var videoStatus: String {
         "Gecko " + GeckoRuntime.version + "\n" + playback + " · " + String(position) + " / " + String(duration) + " с\n" + AniPadJITStatus()
@@ -334,23 +443,91 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         guard !busy else { return }
         Task { await blockerOptions(filters: filters) }
     }
-    @objc private func settings() {
-        let navigation = UINavigationController(rootViewController: SettingsController(site: self))
+    @objc func settings() { showSettings(bookmarks: false) }
+    func showSettings(bookmarks: Bool) {
+        let settings = SettingsController(site: self)
+        let navigation = UINavigationController(rootViewController: settings)
+        if bookmarks { settings.showBookmarks() }
         navigation.view.tintColor = UIColor(red: 0.81, green: 0.25, blue: 0.41, alpha: 1)
         navigation.modalPresentationStyle = .formSheet
         present(navigation, animated: true)
     }
-    func onTitleChange(session:GeckoSession,title:String) { nowPlaying.updatePage(title) }
-    func onMetadata(session:GeckoSession,metadata:MediaSessionMetadata) { nowPlaying.updateMedia(metadata) }
+    func onTitleChange(session:GeckoSession,title:String) {
+        nowPlaying.updatePage(isPrivate ? "AniPad" : title)
+        if let url = recordableURL {
+            Library.record(url, title: title)
+            if let next = PlaybackProgress(url, number: nowPlaying.episodeNumber) { track(next) }
+        }
+    }
+    func onPreviewImage(session: GeckoSession, previewImageUrl: String) {
+        if let url = recordableURL { Library.record(url, cover: previewImageUrl) }
+    }
+    func onMetadata(session:GeckoSession,metadata:MediaSessionMetadata) {
+        if !isPrivate { nowPlaying.updateMedia(metadata) }
+        if let url = recordableURL, let cover = metadata.artworkUrl { Library.record(url, cover: cover) }
+    }
+    private func track(_ next: PlaybackProgress?) {
+        guard progress?.key != next?.key else { return }
+        if progress != nil { stopTracking() }
+        progress = next
+        resumeProgress()
+    }
+    private func saveProgress() {
+        guard playing, hasSample else { return }
+        progress?.save(position: nowPlaying.time(), duration: nowPlaying.playbackDuration)
+    }
+    private func stopTracking() {
+        saveProgress()
+        checkpoint?.invalidate()
+        checkpoint = nil
+        hasSample = false
+    }
+    private func resumeProgress() {
+        guard playing, hasSample, progress != nil else { return }
+        if let target = progress?.target(position: nowPlaying.time(), duration: nowPlaying.playbackDuration) {
+            page.mediaSession.seekTo(time: target)
+        }
+        if checkpoint == nil {
+            checkpoint = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] timer in
+                guard let self = self else { timer.invalidate(); return }
+                self.saveProgress()
+            }
+            checkpoint?.tolerance = 3
+        }
+    }
+    func onFeatures(session:GeckoSession,features:MediaSessionFeatures) { nowPlaying.updateFeatures(features) }
     func onDeactivated(session:GeckoSession) { onPlaybackNone(session: session) }
-    func onPlaybackPlaying(session:GeckoSession) { failover?.cancel(); playing = true; playback = "Воспроизведение"; nowPlaying.play(session) }
-    func onPlaybackPaused(session:GeckoSession) { playing = false; playback = "Пауза"; nowPlaying.pause() }
-    func onPlaybackNone(session:GeckoSession) { playing = false; playback = "Остановлено"; nowPlaying.clear(); duration = 0; position = 0 }
+    func onPlaybackPlaying(session:GeckoSession) {
+        failover?.cancel()
+        playing = true
+        playback = "Воспроизведение"
+        if let url = recordableURL { SessionPages.rememberPlayback(url) }
+        nowPlaying.play(session)
+        resumeProgress()
+    }
+    func onPlaybackPaused(session:GeckoSession) {
+        saveProgress()
+        checkpoint?.invalidate()
+        checkpoint = nil
+        playing = false
+        playback = "Пауза"
+        nowPlaying.pause()
+    }
+    func onPlaybackNone(session:GeckoSession) {
+        stopTracking()
+        playing = false
+        playback = "Остановлено"
+        nowPlaying.clear()
+        duration = 0
+        position = 0
+    }
     func onPositionState(session:GeckoSession,state:MediaSessionPositionState) {
         func seconds(_ x:Double)->Int { x.isFinite && x >= 0 && x < 1e9 ? Int(x) : 0 }
         duration = seconds(state.duration)
         position = seconds(state.position)
         nowPlaying.progress(state)
+        hasSample = state.position.isFinite && state.position >= 0 && state.duration.isFinite && state.duration > 0
+        resumeProgress()
     }
     private func blockerOptions(filters: Bool) async {
         busy = true

@@ -49,11 +49,15 @@ final class StorageController: SettingsTable {
                     }
                 },
                 Row("Сбросить сетевые настройки", "arrow.counterclockwise") { [weak self] in
-                    self?.confirm("Сбросить настройки сети?", "AniPad вернётся к системному DNS и основному домену. Автоподбор зеркал отключится.") { [weak self] in
+                    self?.confirm("Сбросить настройки сети?", "Сетевые профили будут удалены. AniPad вернётся к системным настройкам подключения и основному домену AnimeLib. Автоподбор зеркал отключится.") { [weak self] in
+                        guard ProxySettings.reset() else {
+                            self?.showMessage("Сброс не выполнен", "Не удалось удалить данные прокси из связки ключей.")
+                            return
+                        }
                         Domains.reset()
                         MirrorManager.shared.resetFailover()
                         DNSSettings.reset()
-                        self?.showMessage("Настройки сброшены", "Основной домен откроется при следующем переходе на главную.")
+                        self?.showMessage("Настройки сброшены", "Главный сайт не изменился.")
                     }
                 }
             ])
@@ -72,7 +76,12 @@ final class StorageController: SettingsTable {
             defer { self?.tableView.isUserInteractionEnabled = true }
             do {
                 try await GeckoStorageController.clearData(flags: flags)
-                if flags == GeckoStorageClearFlags.history { UserDefaults.standard.removeObject(forKey: "history") }
+                if flags == GeckoStorageClearFlags.history {
+                    UserDefaults.standard.removeObject(forKey: "history")
+                    SessionPages.clear()
+                    BookmarkStore.clearRecents()
+                    Library.prune()
+                }
                 self?.showMessage("Готово", "Выбранные данные очищены.")
             } catch { self?.showMessage("Ошибка очистки", "Gecko не подтвердил удаление данных. Повторите попытку.") }
         }

@@ -5,6 +5,7 @@ AniPad uses Reynard's GeckoView binary, runtime files and libraries.
 It rebuilds the helper extension and changes the Swift app, product and
 extension identifiers, and code signing.
 Mozilla Firefox Gecko 162.0 and Mozilla components are subject to MPL 2.0.
+AniPad adds proxy authentication to GeckoViewStartup.sys.mjs under MPL 2.0.
 See LICENSE.firefox and upstream engine/firefox submodule and patches.
 GPT-13 was a design reference. https://github.com/JKleissJL/GPT-13
 uBlock Origin is optional, installed separately from Mozilla Add-ons.

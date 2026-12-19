@@ -5,6 +5,7 @@ import Foundation
         for kind in ["netTimeout", "unknownHost", "netReset"] { assert(ConnectionIssue.canRetry(kind)) }
         for kind in ["securitySSL", "noInternet", "phishing", "unknown"] { assert(!ConnectionIssue.canRetry(kind)) }
         assert(Set(["unknownHost", "securitySSL", "noInternet", "netTimeout", "contentCrashed", "unknown"].map(ConnectionIssue.message)).count == 6)
+        assert(Set(["unknownProxyHost", "proxyConnectionRefused", "netTimeout", "securitySSL", "offline", "unknown"].map(ConnectionIssue.proxyMessage)).count == 6)
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: folder, withIntermediateDirectories: false)

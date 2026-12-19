@@ -4,7 +4,7 @@ from io import BytesIO
 from unittest import TestCase, main
 from zipfile import ZipFile
 
-from verify_ipa import APP, HELPER, expected_entitlements, verify_ipa, verify_macho
+from verify_ipa import APP, HELPER, SHARE, expected_entitlements, verify_ipa, verify_macho
 
 
 def macho(minimum=15, entitlements=None, cpu=0x0100000C):
@@ -29,18 +29,36 @@ def macho(minimum=15, entitlements=None, cpu=0x0100000C):
 
 
 class VerifyIPA(TestCase):
-    def fixture(self, build="10100", include_helper=True):
+    def fixture(self, build="10200", include_helper=True, include_share=True, share_point="com.apple.share-services", scheme="anipad", **app_info):
         data = BytesIO()
         with ZipFile(data, "w") as ipa:
-            for root, name, suffix in ((APP, "AniPad", ""), (HELPER, "Reynard Helper", ".Helper")):
-                ipa.writestr(root + "Info.plist", plistlib.dumps({
+            for root, name, suffix in ((APP, "AniPad", ""), (HELPER, "Reynard Helper", ".Helper"),
+                                      (SHARE, "AniPadShare", ".Share")):
+                if root == SHARE and not include_share:
+                    continue
+                info = {
                     "CFBundleIdentifier": "com.er1nz.Anipad" + suffix,
-                    "CFBundleShortVersionString": "1.1.0",
+                    "CFBundleShortVersionString": "1.2.0",
                     "CFBundleVersion": build,
                     "CFBundleExecutable": name,
                     "MinimumOSVersion": "15.0",
-                }, fmt=plistlib.FMT_BINARY))
-                if root == APP or include_helper:
+                }
+                if root == APP:
+                    info["NSFaceIDUsageDescription"] = "Private bookmarks"
+                    info["UIBackgroundModes"] = ["audio"]
+                    info["CFBundleURLTypes"] = [{"CFBundleURLSchemes": [scheme]}]
+                    info.update(app_info)
+                if root == SHARE:
+                    info["NSExtension"] = {
+                        "NSExtensionPointIdentifier": share_point,
+                        "NSExtensionPrincipalClass": "ShareController",
+                        "NSExtensionAttributes": {"NSExtensionActivationRule": {
+                            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+                            "NSExtensionActivationSupportsText": True,
+                        }},
+                    }
+                ipa.writestr(root + "Info.plist", plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+                if root != HELPER or include_helper:
                     ipa.writestr(root + name, macho(entitlements=expected_entitlements(suffix)))
             for name in ("XUL", "GeckoView.framework/GeckoView"):
                 ipa.writestr(APP + "Frameworks/" + name, macho(minimum=13))
@@ -49,6 +67,16 @@ class VerifyIPA(TestCase):
     def test_valid_metadata(self):
         verify_ipa(self.fixture())
 
+    def test_rejects_invalid_privacy_and_audio_metadata(self):
+        for field in ({"NSFaceIDUsageDescription": True}, {"NSFaceIDUsageDescription": " "},
+                      {"UIBackgroundModes": "audio"}, {"UIBackgroundModes": ["not-audio"]}):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify_ipa(self.fixture(**field))
+
+    def test_rejects_wrong_share_scheme(self):
+        with self.assertRaisesRegex(ValueError, "missing AniPad URL scheme"):
+            verify_ipa(self.fixture(scheme="other"))
+
     def test_rejects_wrong_build(self):
         with self.assertRaisesRegex(ValueError, "CFBundleVersion"):
             verify_ipa(self.fixture(build="10002"))
@@ -56,6 +84,19 @@ class VerifyIPA(TestCase):
     def test_rejects_missing_helper(self):
         with self.assertRaises(KeyError):
             verify_ipa(self.fixture(include_helper=False))
+
+    def test_rejects_missing_share(self):
+        with self.assertRaises(KeyError):
+            verify_ipa(self.fixture(include_share=False))
+
+    def test_rejects_wrong_share_extension_point(self):
+        with self.assertRaisesRegex(ValueError, "share extension point"):
+            verify_ipa(self.fixture(share_point="com.apple.widget-extension"))
+
+    def test_share_entitlements_match_source(self):
+        from pathlib import Path
+        path = Path(__file__).resolve().parents[1] / "src/share/Share.entitlements"
+        self.assertEqual(plistlib.loads(path.read_bytes()), expected_entitlements(".Share"))
 
     def test_rejects_non_arm64(self):
         with self.assertRaisesRegex(ValueError, "ARM64"):

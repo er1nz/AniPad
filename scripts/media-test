@@ -24,8 +24,21 @@ final class GeckoSession {
     var commands = [String]()
     func play() { commands.append("play") }
     func pause() { commands.append("pause") }
+    func seekForward(offset: Double) { commands.append("forward \(offset)") }
+    func seekBackward(offset: Double) { commands.append("backward \(offset)") }
+    func seekTo(time: Double) { commands.append("position \(time)") }
+    func nextTrack() { commands.append("next") }
+    func previousTrack() { commands.append("previous") }
 }
-struct MediaSessionMetadata { var title:String?; var artist:String? }
+struct MediaSessionMetadata { var title:String?; var artist:String?; var album:String?; var artworkUrl: String? = nil }
+struct MediaSessionFeatures: OptionSet {
+    let rawValue: Int
+    static let seekForward = Self(rawValue: 1)
+    static let seekBackward = Self(rawValue: 2)
+    static let seekTo = Self(rawValue: 4)
+    static let nextTrack = Self(rawValue: 8)
+    static let prevTrack = Self(rawValue: 16)
+}
 struct MediaSessionPositionState { var position:Double; var duration:Double; var playbackRate:Double }
 final class TestAudio: NSObject {
     func setActive(_ active:Bool,options:AVAudioSession.SetActiveOptions = []) throws {}
@@ -34,18 +47,21 @@ final class TestAudio: NSObject {
 class TestCenter { var nowPlayingInfo:[String:Any]? }
 class TestCommand {
     var isEnabled = true
+    var preferredIntervals: [NSNumber] = []
     var callback:((Any)->MPRemoteCommandHandlerStatus)?
     func addTarget(handler:@escaping (Any)->MPRemoteCommandHandlerStatus)->Any {callback=handler;return 1}
     func removeTarget(_ target:Any){callback=nil}
 }
 class TestCommands {
     let playCommand = TestCommand(),pauseCommand = TestCommand(),togglePlayPauseCommand = TestCommand()
+    let skipForwardCommand = TestCommand(), skipBackwardCommand = TestCommand(), changePlaybackPositionCommand = TestCommand()
+    let nextTrackCommand = TestCommand(), previousTrackCommand = TestCommand()
 }
 let testCenter = TestCenter()
 let testRemote = TestCommands()
 let testAudio = TestAudio()
 SWIFT
-sed -e '/^import /d' -e 's/MPNowPlayingInfoCenter.default()/testCenter/' -e 's/MPRemoteCommandCenter.shared()/testRemote/' -e 's/AVAudioSession.sharedInstance()/testAudio/' -e 's/MPRemoteCommand,/TestCommand,/g' src/NowPlaying.swift >> build/mediatest/main.swift
+sed -e '/^import GeckoView$/d' -e 's/MPNowPlayingInfoCenter.default()/testCenter/' -e 's/MPRemoteCommandCenter.shared()/testRemote/' -e 's/AVAudioSession.sharedInstance()/testAudio/' -e 's/MPRemoteCommand,/TestCommand,/g' src/NowPlaying.swift >> build/mediatest/main.swift
 cat >> build/mediatest/main.swift <<'SWIFT'
 let player = NowPlaying(), session = GeckoSession()
 player.updatePage("Серия 7")
@@ -63,11 +79,83 @@ precondition(testRemote.playCommand.callback?(0) == .success)
 player.play(session)
 precondition(testRemote.togglePlayPauseCommand.callback?(0) == .success)
 precondition(session.commands == ["pause","play","pause"])
+precondition(!testRemote.nextTrackCommand.isEnabled)
+precondition(testRemote.skipForwardCommand.callback?(0) == .noSuchContent)
+player.updateFeatures([.seekForward, .seekBackward, .seekTo, .nextTrack])
+precondition(testRemote.nextTrackCommand.isEnabled && !testRemote.previousTrackCommand.isEnabled)
+precondition(testRemote.skipForwardCommand.preferredIntervals == [15])
+precondition(testRemote.skipForwardCommand.callback?(0) == .success)
+precondition(testRemote.skipBackwardCommand.callback?(0) == .success)
+precondition(testRemote.nextTrackCommand.callback?(0) == .success)
+precondition(Array(session.commands.suffix(3)) == ["forward 15.0", "backward 15.0", "next"])
+player.updateMedia(MediaSessionMetadata(title: "Episode 7", artist: nil, album: "Season 2"))
+precondition(testCenter.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String == "Episode 7")
+precondition(testCenter.nowPlayingInfo?[MPMediaItemPropertyAlbumTitle] as? String == "Season 2")
+player.progress(MediaSessionPositionState(position:42,duration:exp2(32),playbackRate:1))
+precondition(!testRemote.skipForwardCommand.isEnabled && !testRemote.changePlaybackPositionCommand.isEnabled)
+precondition(testCenter.nowPlayingInfo?[MPNowPlayingInfoPropertyIsLiveStream] as? Bool == true)
+player.setSleepTimer(minutes: 15)
+precondition(player.sleepTimerDetail.contains("15"))
+player.setSleepTimer(minutes: nil)
+precondition(!player.sleepTimerDetail.contains("15"))
 player.clear()
 precondition(testCenter.nowPlayingInfo == nil && !testRemote.togglePlayPauseCommand.isEnabled)
-print("OK: metadata, position, pause, play, toggle, clear")
+precondition(!testRemote.nextTrackCommand.isEnabled)
+let card = URL(string: "https://animelib.org/ru/anime/23695--example")!
+let cover = "https://cover.hentaicdn.org/uploads/anime/23695/cover/test.jpg"
+let html = "<meta property=\"og:image\" content=\"\(cover)\">"
+precondition(NowPlaying.poster(in: html, for: card)?.absoluteString == cover)
+precondition(NowPlaying.poster(in: html.replacingOccurrences(of: "23695", with: "1"), for: card) == nil)
+precondition(NowPlaying.poster(in: html.replacingOccurrences(of: "cover.hentaicdn.org", with: "evil.test"), for: card) == nil)
+player.updateLocation(card.appendingPathComponent("watch"))
+player.updatePage("Аниме Гатиакута смотреть онлайн. Серия 5")
+player.play(session)
+player.pause()
+player.progress(MediaSessionPositionState(position:69,duration:1424,playbackRate:1))
+precondition(testCenter.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String == "Гатиакута")
+precondition(testCenter.nowPlayingInfo?[MPMediaItemPropertyArtist] as? String == "Серия 5 · AnimeLib")
+precondition(testRemote.changePlaybackPositionCommand.isEnabled)
+precondition(testRemote.skipForwardCommand.callback?(0) == .success && session.commands.last == "position 84.0")
+precondition(testRemote.skipBackwardCommand.callback?(0) == .success && session.commands.last == "position 54.0")
+player.progress(MediaSessionPositionState(position:4,duration:1424,playbackRate:1))
+precondition(testRemote.skipBackwardCommand.callback?(0) == .success && session.commands.last == "position 0.0")
+player.updateLocation(nil)
+precondition(!testRemote.skipForwardCommand.isEnabled)
+let second = NowPlaying(), secondSession = GeckoSession()
+second.updatePage("Second window")
+second.play(secondSession)
+player.clear()
+precondition(testCenter.nowPlayingInfo?[MPMediaItemPropertyTitle] as? String == "Second window")
+precondition(testRemote.pauseCommand.callback?(0) == .success && secondSession.commands == ["pause"])
+second.clear()
+precondition(testCenter.nowPlayingInfo == nil)
+print("OK: metadata, remote commands, live stream restrictions, sleep timer, clear")
 SWIFT
 if [ "$host" = macos ]; then
+    # Keep the production request guard and replace the transport with a local fixture.
+    cat >> build/mediatest/main.swift <<'SWIFT'
+enum ProxySettings { static var usesCustomProxy = false }
+enum ArtworkProbe {
+SWIFT
+    sed -n '/^    private static func fetch(/,/^        let config = URLSessionConfiguration/ {
+        /let config = URLSessionConfiguration/d
+        s/private static func fetch/static func fetch/
+        p
+    }' src/NowPlaying.swift >> build/mediatest/main.swift
+    cat >> build/mediatest/main.swift <<'SWIFT'
+        return Data()
+    }
+}
+Task {
+    let url = URL(string: "https://example.invalid/")!
+    let html = await ArtworkProbe.fetch(url, type: "text/html", limit: 1)
+    ProxySettings.usesCustomProxy = true
+    let image = await ArtworkProbe.fetch(url, type: "image/", limit: 1)
+    precondition(html != nil && image == nil)
+    exit(0)
+}
+dispatchMain()
+SWIFT
     xcrun swiftc build/mediatest/main.swift -o build/mediatest/test
     build/mediatest/test
     exit 0

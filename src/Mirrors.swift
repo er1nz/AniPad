@@ -1,13 +1,36 @@
-﻿import Foundation
+import Foundation
 #if canImport(UIKit)
 import UIKit
 #endif
+#if canImport(GeckoView)
+import GeckoView
+#endif
+
+enum HomeSite: String, CaseIterable {
+    case anime = "AnimeLib", manga = "MangaLib", slash = "SlashLib", ranobe = "RanobeLib", hentai = "HentaiLib"
+
+    var title: String { self == .slash ? "SlashLib (YaoiLib)" : rawValue }
+    var host: String {
+        switch self {
+        case .anime: return Domains.selectedHost
+        case .manga: return LinkPolicy.manga
+        case .slash: return LinkPolicy.slash
+        case .ranobe: return LinkPolicy.ranobe
+        case .hentai: return LinkPolicy.hentai
+        }
+    }
+
+    static var selected: HomeSite {
+        get { HomeSite(rawValue: UserDefaults.standard.string(forKey: "homeSite") ?? "") ?? .anime }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "homeSite") }
+    }
+}
 
 // Official mirror announcement: https://t.me/s/mangalib_social/170
 // Additional official announcement: https://t.me/s/mangalib_social?before=153
 // Keep this list explicit so an unrelated subdomain cannot become a mirror.
 enum Domains {
-    static let hosts = ["animelib.org", "v3.animelib.org", "v5.animelib.org"]
+    static var hosts: [String] { LinkPolicy.animeHosts }
     static var selectedHost: String {
         get {
             let saved = UserDefaults.standard.string(forKey: "network.mirror") ?? hosts[0]
@@ -15,34 +38,36 @@ enum Domains {
         }
         set { if hosts.contains(newValue) { UserDefaults.standard.set(newValue, forKey: "network.mirror") } }
     }
-    static var home: String { "https://\(selectedHost)/ru" }
+    static var home: String { "https://\(HomeSite.selected.host)/ru" }
+    static func isAnimeLib(_ url: URL) -> Bool {
+        hosts.contains(LinkPolicy.secureHost(url) ?? "")
+    }
     static func isSite(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == "https" && url.user == nil && url.password == nil &&
-            (url.port == nil || url.port == 443) && hosts.contains(url.host?.lowercased() ?? "")
+        LinkPolicy.sites.contains(LinkPolicy.secureHost(url) ?? "")
     }
     static func isInternal(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
-              url.port == nil || url.port == 443, let host = url.host?.lowercased() else { return false }
+        guard let host = LinkPolicy.secureHost(url) else { return false }
         if isSite(url) { return true }
         return ["anilib.me", "lib.social", "auth.hentaicdn.org", "accounts.google.com", "id.vk.com",
                 "oauth.vk.com", "oauth.yandex.ru", "passport.yandex.ru"].contains {
             host == $0 || host.hasSuffix("." + $0)
         }
     }
+    static func savedLink(_ url: URL) -> URL? {
+        guard isSite(url) else { return nil }
+        return isAnimeLib(url) ? rewrite(url, to: selectedHost) : url
+    }
     static func rewrite(_ url: URL, to host: String) -> URL? {
-        guard isSite(url), hosts.contains(host), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        guard isAnimeLib(url), hosts.contains(host), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         let sensitive = ["auth", "oauth", "oauth2", "callback", "login", "reset-password", "verify", "token"]
         if url.host?.lowercased() != host && url.pathComponents.contains(where: { sensitive.contains($0.lowercased()) }) {
             return URL(string: "https://\(host)/ru")
         }
         parts.host = host
-        // Login codes and authorization fragments must stay on their original origin.
-        parts.query = nil
-        parts.fragment = nil
-        return parts.url
+        return parts.url.flatMap(LinkPolicy.clean)
     }
     static func markWorking(_ url: URL) {
-        if isSite(url), let host = url.host?.lowercased() {
+        if isAnimeLib(url), let host = url.host?.lowercased() {
             UserDefaults.standard.set(host, forKey: "network.lastWorkingMirror")
         }
     }
@@ -59,15 +84,155 @@ struct MirrorProbe {
     let error: String?
     var available: Bool { error == nil && milliseconds != nil }
     var summary: String { error ?? "Доступен, \(milliseconds ?? 0) мс" }
-}
-
-private final class MirrorRedirectGuard: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask,
-                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-                    completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(request.url.map(Domains.isSite) == true ? request : nil)
+    static func contentMatches(_ html: String, host: String) -> Bool {
+        let markers: [String]
+        switch host {
+        case let value where LinkPolicy.validMirrorHost(value): markers = ["animelib"]
+        case LinkPolicy.manga: markers = ["mangalib"]
+        case LinkPolicy.slash, "v2.shlib.life": markers = ["slashlib", "yaoilib"]
+        case LinkPolicy.ranobe: markers = ["ranobelib"]
+        case LinkPolicy.hentai: markers = ["hentailib"]
+        default: return false
+        }
+        let text = html.lowercased()
+        return text.contains("<html") && markers.contains(where: { text.contains($0) })
     }
 }
+
+#if canImport(GeckoView)
+@MainActor final class GeckoSiteProbe {
+    private var completion: CheckedContinuation<MirrorProbe, Never>?
+    private var timeout: Task<Void, Never>?
+    private var stream: InputStream?
+    private var host = ""
+    private var path = "/ru"
+    enum Purpose { case site, video, announcements }
+    private var mode = Purpose.site
+    private var proof: String?
+    private(set) var proxyConfirmed = false
+    var html = ""
+
+    func checkProxy(_ profile: NetworkProfile, site: String) async -> MirrorProbe {
+        let token = UUID().uuidString
+        let path = "/ru?anipad_check=" + UUID().uuidString
+        proof = token
+        GeckoRuntime.dispatchEvent(type: "AniPad:ProxyCheck", message: [
+            "proof": token, "url": "https://" + site + path, "kind": profile.kind,
+            "host": profile.host.lowercased(), "port": profile.port
+        ])
+        defer { GeckoRuntime.dispatchEvent(type: "AniPad:ProxyCheck", message: ["proof": token]) }
+        return await run(site, path: path)
+    }
+
+    func run(_ host: String, path: String = "/ru", mode: Purpose = .site) async -> MirrorProbe {
+        self.path = path
+        self.mode = mode
+        self.host = host
+        return await withTaskCancellationHandler(operation: {
+            await withCheckedContinuation { continuation in
+                completion = continuation
+                guard !Task.isCancelled else { finish(error: "Проверка отменена"); return }
+                timeout = Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    self?.finish(error: "Сайт не ответил за 15 секунд")
+                }
+                Task { await fetch() }
+            }
+        }, onCancel: { Task { @MainActor in self.finish(error: "Проверка отменена") } })
+    }
+
+    private func fetch() async {
+        guard completion != nil else { return }
+        let start = ProcessInfo.processInfo.systemUptime
+        do {
+            var request = WebRequest(uri: "https://\(host)\(path)")
+            request.cacheMode = .noStore
+            request.header("Cache-Control", "no-cache, no-store")
+            let response = try await GeckoWebExecutor.fetch(request, flags: [.anonymous, .noRedirects])
+            guard completion != nil else { response.body?.close(); return }
+            if proof != nil && response.statusCode == 407 {
+                response.body?.close()
+                finish(error: "Прокси запросил авторизацию. Проверьте логин и пароль.")
+                return
+            }
+            guard let url = URL(string: response.uri), LinkPolicy.secureHost(url) == host,
+                  response.isSecure, !response.redirected else {
+                response.body?.close()
+                finish(error: "Безопасный конечный домен не подтверждён")
+                return
+            }
+            if let proof = proof {
+                response.body?.close()
+                guard response.uri == request.uri, response.header("X-AniPad-Proxy-Route") == proof else {
+                    finish(error: "Сайт ответил, но Gecko не подтвердил подключение через выбранный прокси.")
+                    return
+                }
+                proxyConfirmed = true
+                let elapsed = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+                finish(milliseconds: elapsed, error: (200...299).contains(response.statusCode) ? nil : "HTTP \(response.statusCode)")
+                return
+            }
+            guard (200...299).contains(response.statusCode) else {
+                response.body?.close()
+                let prefix = mode == .video ? "Сервер ответил по HTTPS, " : ""
+                finish(error: prefix + "HTTP \(response.statusCode)")
+                return
+            }
+            if mode == .video {
+                response.body?.close()
+                finish(milliseconds: Int((ProcessInfo.processInfo.systemUptime - start) * 1000))
+                return
+            }
+            guard response.header("Content-Type")?.lowercased().hasPrefix("text/html") == true,
+                  let body = response.body else {
+                response.body?.close()
+                finish(error: "Содержимое сайта не подтверждено")
+                return
+            }
+            response.setReadTimeout(8)
+            stream = body
+            let readingFeed = mode == .announcements
+            let html = await Task.detached { () -> String in
+                body.open()
+                defer { body.close() }
+                var data = Data()
+                var buffer = [UInt8](repeating: 0, count: 8192)
+                while data.count < 524288 {
+                    let count = body.read(&buffer, maxLength: min(buffer.count, 524288 - data.count))
+                    if count <= 0 { break }
+                    data.append(contentsOf: buffer.prefix(count))
+                    if !readingFeed && String(decoding: data.suffix(count + 7), as: UTF8.self).lowercased().contains("</head>") { break }
+                }
+                return String(decoding: data, as: UTF8.self).lowercased()
+            }.value
+            stream = nil
+            self.html = html
+            if mode == .announcements {
+                finish(milliseconds: Int((ProcessInfo.processInfo.systemUptime - start) * 1000))
+                return
+            }
+            guard MirrorProbe.contentMatches(html, host: host) else {
+                finish(error: "Содержимое сайта Lib не подтверждено")
+                return
+            }
+            finish(milliseconds: Int((ProcessInfo.processInfo.systemUptime - start) * 1000))
+        } catch {
+            let kind = (error as? WebRequestError)?.kind.rawValue ?? "unknown"
+            finish(error: proof == nil ? ConnectionIssue.message(kind) : ConnectionIssue.proxyMessage(kind))
+        }
+    }
+
+    private func finish(milliseconds: Int? = nil, error: String? = nil) {
+        timeout?.cancel()
+        timeout = nil
+        stream?.close()
+        stream = nil
+        completion?.resume(returning: MirrorProbe(host: host, milliseconds: milliseconds, error: error))
+        completion = nil
+    }
+}
+#endif
 
 @MainActor final class MirrorManager {
     static let shared = MirrorManager()
@@ -78,63 +243,84 @@ private final class MirrorRedirectGuard: NSObject, URLSessionTaskDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "network.autoMirror") }
     }
     func resetFailover() { attempted.removeAll() }
+    nonisolated static func announcedMirrors(_ html: String) -> [String] {
+        let pattern = #"href="https://((?:v[0-9]{1,4}\.)?animelib\.org)(?:/ru)?/?""#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        var hosts = Set<String>()
+        for block in html.components(separatedBy: "tgme_widget_message_wrap")
+            where block.contains("data-post=\"mangalib_social/") &&
+                !block.contains("tgme_widget_message_forwarded_from") {
+            guard let start = block.range(of: "tgme_widget_message_text"),
+                  let end = block.range(of: "</div>", range: start.upperBound..<block.endIndex) else { continue }
+            let body = String(block[start.upperBound..<end.lowerBound])
+            for match in regex.matches(in: body, range: NSRange(body.startIndex..., in: body)) {
+                if let range = Range(match.range(at: 1), in: body) {
+                    let host = String(body[range])
+                    if LinkPolicy.validMirrorHost(host) { hosts.insert(host) }
+                }
+            }
+        }
+        return hosts.sorted()
+    }
+    func refreshOfficial() async -> String {
+        #if canImport(GeckoView)
+        let source = GeckoSiteProbe()
+        let result = await source.run("t.me", path: "/s/mangalib_social?q=animelib.org", mode: .announcements)
+        guard result.available, !Task.isCancelled else { return result.error ?? "Не удалось получить официальный список" }
+        let candidates = Self.announcedMirrors(source.html)
+        guard !candidates.isEmpty else { return "Объявлений зеркал не найдено. Сохранён прежний список." }
+        var added = [String]()
+        for host in candidates.prefix(15) where !Domains.hosts.contains(host) {
+            let probe = await GeckoSiteProbe().run(host)
+            guard !Task.isCancelled else { return "Обновление отменено" }
+            if probe.available { added.append(host) }
+        }
+        let saved = Array(Domains.hosts.dropFirst(3))
+        added = Array(added.prefix(max(0, 12 - saved.count)))
+        LinkPolicy.mirrorsStore.set(saved + added, forKey: "network.officialMirrors")
+        return "Официальный канал проверен. Новых доступных зеркал: \(added.count)."
+        #else
+        return "Gecko недоступен"
+        #endif
+    }
+    // AnimeLib /api/episodes/{id} and /api/constants?fields[]=videoServers.
+    static let videoHosts = ["kodikplayer.com", "video1.cdnlibs.org", "video2.cdnlibs.org", "video1.imglib.info"]
+    func checkVideoServices() async -> [MirrorProbe] {
+        #if canImport(GeckoView)
+        return await withTaskGroup(of: MirrorProbe.self) { group in
+            for host in Self.videoHosts {
+                group.addTask { await GeckoSiteProbe().run(host, path: "/", mode: .video) }
+            }
+            var results = [MirrorProbe]()
+            for await result in group { results.append(result) }
+            return results
+        }
+        #else
+        return []
+        #endif
+    }
     func probe(_ host: String) async -> MirrorProbe {
-        guard Domains.hosts.contains(host), let url = URL(string: "https://\(host)/ru") else {
+        guard LinkPolicy.sites.contains(host) else {
             return MirrorProbe(host: host, milliseconds: nil, error: "Неизвестный домен")
         }
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 12
-        configuration.timeoutIntervalForResource = 15
-        configuration.httpCookieStorage = nil
-        configuration.urlCache = nil
-        let session = URLSession(configuration: configuration, delegate: MirrorRedirectGuard(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        let started = ProcessInfo.processInfo.systemUptime
-        do {
-            let (data, response) = try await session.data(from: url)
-            try Task.checkCancellation()
-            guard let http = response as? HTTPURLResponse, let finalURL = http.url, Domains.isSite(finalURL) else {
-                return MirrorProbe(host: host, milliseconds: nil, error: "Перенаправление за пределы AnimeLib")
-            }
-            guard finalURL.host?.lowercased() == host else {
-                return MirrorProbe(host: host, milliseconds: nil, error: "Сайт перенаправляет на другой домен AnimeLib")
-            }
-            guard (200...299).contains(http.statusCode) else {
-                return MirrorProbe(host: host, milliseconds: nil, error: "HTTP \(http.statusCode)")
-            }
-            let html = String(decoding: data.prefix(524288), as: UTF8.self).lowercased()
-            guard http.mimeType?.lowercased() == "text/html", html.contains("animelib"), html.contains("<html") else {
-                return MirrorProbe(host: host, milliseconds: nil, error: "Содержимое AnimeLib не подтверждено")
-            }
-            return MirrorProbe(host: host, milliseconds: Int((ProcessInfo.processInfo.systemUptime - started) * 1000), error: nil)
-        } catch {
-            let code = (error as NSError).code
-            let message: String
-            switch code {
-            case NSURLErrorCancelled: message = "Проверка отменена"
-            case NSURLErrorTimedOut: message = "Сервер не ответил вовремя"
-            case NSURLErrorNotConnectedToInternet: message = "Нет подключения к интернету"
-            case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: message = "Не удалось определить адрес сервера (DNS)"
-            case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted,
-                 NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateHasUnknownRoot:
-                message = "Не удалось проверить защищённое соединение (TLS)"
-            default: message = "Ошибка подключения, код \(code)"
-            }
-            return MirrorProbe(host: host, milliseconds: nil, error: message)
-        }
+        #if canImport(GeckoView)
+        return await GeckoSiteProbe().run(host)
+        #else
+        return MirrorProbe(host: host, milliseconds: nil, error: "Gecko недоступен")
+        #endif
     }
-    func checkAll() async -> [MirrorProbe] {
+    func checkAll(hosts: [String] = Domains.hosts) async -> [MirrorProbe] {
         await withTaskGroup(of: MirrorProbe.self) { group in
-            for host in Domains.hosts {
+            for host in hosts {
                 group.addTask { await self.probe(host) }
             }
             var results = [MirrorProbe]()
             for await result in group { results.append(result) }
-            return Domains.hosts.compactMap { host in results.first { $0.host == host } }
+            return hosts.compactMap { host in results.first { $0.host == host } }
         }
     }
     func fallback(from url: URL, playing: Bool) async -> URL? {
-        guard autoSwitch, !playing, !switching, Domains.isSite(url), let current = url.host?.lowercased() else { return nil }
+        guard autoSwitch, !playing, !switching, Domains.isAnimeLib(url), let current = url.host?.lowercased() else { return nil }
         switching = true
         defer { switching = false }
         attempted.insert(current)
@@ -169,6 +355,9 @@ private final class MirrorRedirectGuard: NSObject, URLSessionTaskDelegate {
     required init?(coder: NSCoder) { fatalError() }
     override func viewDidLoad() {
         super.viewDidLoad()
+        navigationItem.leftItemsSupplementBackButton = true
+        navigationItem.leftBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "arrow.triangle.2.circlepath"), style: .plain, target: self, action: #selector(refreshList))
+        navigationItem.leftBarButtonItem?.accessibilityLabel = "Обновить список из канала команды Lib"
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Проверить", style: .plain, target: self, action: #selector(check))
     }
     override func viewWillDisappear(_ animated: Bool) {
@@ -183,7 +372,7 @@ private final class MirrorRedirectGuard: NSObject, URLSessionTaskDelegate {
         section == 0 ? "Основной домен и зеркала" : "При сетевой ошибке"
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        section == 0 ? "Путь страницы сохраняется. На другом домене может понадобиться повторный вход. Проверка выполняется через системное соединение iPadOS." : "Автоподбор включается только при ошибке загрузки и приостановлен во время воспроизведения видео."
+        section == 0 ? "Путь и выбранная серия сохраняются. На другом домене может понадобиться повторный вход. Проверка выполняется через Gecko с выбранными настройками DNS." : "Автоподбор включается только при ошибке загрузки и приостановлен во время воспроизведения видео."
     }
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
@@ -224,6 +413,21 @@ private final class MirrorRedirectGuard: NSObject, URLSessionTaskDelegate {
         let destination = currentURL.flatMap { Domains.rewrite($0, to: host) } ?? URL(string: "https://\(host)/ru")!
         onSwitch(destination)
         tableView.reloadData()
+    }
+    @objc private func refreshList() {
+        checking?.cancel()
+        navigationItem.rightBarButtonItem?.isEnabled = false
+        navigationItem.rightBarButtonItem?.title = "Обновляем…"
+        checking = Task { [weak self] in
+            let message = await MirrorManager.shared.refreshOfficial()
+            guard !Task.isCancelled, let self = self else { return }
+            self.navigationItem.rightBarButtonItem?.isEnabled = true
+            self.navigationItem.rightBarButtonItem?.title = "Проверить"
+            self.tableView.reloadData()
+            let alert = UIAlertController(title: "Официальные зеркала", message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Готово", style: .default))
+            self.present(alert, animated: true)
+        }
     }
     @objc private func check() {
         checking?.cancel()
