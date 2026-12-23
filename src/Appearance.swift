@@ -17,17 +17,24 @@ extension AppearancePreferences {
         toolbar.overrideUserInterfaceStyle = panel == .graphite ? .dark : interfaceStyle
         let appearance = UIToolbarAppearance()
         appearance.configureWithOpaqueBackground()
+        toolbar.tintColor = panel == .system ? .label : .white
         switch panel {
+        case .graphite where christmas:
+            appearance.backgroundColor = Christmas.pine
+            toolbar.tintColor = Christmas.gold
         case .graphite: appearance.backgroundColor = UIColor(white: 0.06, alpha: 1)
         case .system: appearance.backgroundColor = .secondarySystemBackground
         case .purple: appearance.backgroundColor = UIColor(red: 0.27, green: 0.14, blue: 0.43, alpha: 1)
         case .blue: appearance.backgroundColor = UIColor(red: 0.08, green: 0.22, blue: 0.40, alpha: 1)
         }
+        if christmas {
+            appearance.backgroundImage = Christmas.snowflakes
+            appearance.backgroundImageContentMode = .center
+        }
         toolbar.standardAppearance = appearance
         toolbar.compactAppearance = appearance
         toolbar.scrollEdgeAppearance = appearance
         toolbar.compactScrollEdgeAppearance = appearance
-        toolbar.tintColor = panel == .system ? .label : .white
         if session.settings.pageZoom.level != zoom {
             let current = session.settings
             session.updateSettings(GeckoSessionSettings(websiteMode: current.websiteMode,

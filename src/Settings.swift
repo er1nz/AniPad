@@ -142,6 +142,9 @@ final class SettingsController: SettingsTable {
     @objc private func close() { dismiss(animated: true) }
     override func viewDidLoad() {
         super.viewDidLoad()
+        if AppearancePreferences.christmas {
+            tableView.tableHeaderView = ChristmasHeader(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 116))
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(routeChanged),
             name: AVAudioSession.routeChangeNotification, object: nil)
     }
@@ -180,6 +183,12 @@ final class SettingsController: SettingsTable {
                 })
             }
         }
+        let watchParty = site.isPrivate
+            ? Row("Совместный просмотр", "person.2", "Тестовая функция · Недоступен в приватном окне")
+            : Row("Совместный просмотр", "person.2", "Тестовая функция · " + site.watchParty.status) { [weak self, weak site] in
+                guard let site = site else { return }
+                self?.push(WatchPartyController(site: site))
+            }
         sections = [
             ("Быстрые действия", quick),
             ("Подключение", [
@@ -204,7 +213,8 @@ final class SettingsController: SettingsTable {
                 Row("uBlock Origin", "shield") { [weak self, weak site] in self?.dismiss(animated: true) { site?.manageBlocker(filters: false) } },
                 Row("Списки фильтров", "line.3.horizontal.decrease.circle") { [weak self, weak site] in self?.dismiss(animated: true) { site?.manageBlocker(filters: true) } },
                 Row("Диагностика видео", "play.rectangle") { [weak self, weak site] in self?.showMessage("Диагностика видео", site?.videoStatus ?? "Нет данных") },
-                Row("Таймер сна", "timer", site.nowPlaying.sleepTimerDetail) { [weak self] in self?.showSleepTimer() }
+                Row("Таймер сна", "timer", site.nowPlaying.sleepTimerDetail) { [weak self] in self?.showSleepTimer() },
+                watchParty
             ]),
             ("Данные", [
                 Row("Приватное окно", "lock", "При переключении откроется главная страница. В приватном окне отдельные cookies, посещения и таймкоды не сохраняются.", isOn: site.isPrivate) { [weak self, weak site] enabled in

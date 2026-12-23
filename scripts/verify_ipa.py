@@ -104,8 +104,8 @@ def verify_ipa(path):
             info = plistlib.loads(ipa.read(root + "Info.plist"))
             expected = {
                 "CFBundleIdentifier": "com.er1nz.Anipad" + suffix,
-                "CFBundleShortVersionString": "1.2.0",
-                "CFBundleVersion": "10200",
+                "CFBundleShortVersionString": "1.2.1",
+                "CFBundleVersion": "10201",
                 "CFBundleExecutable": name,
             }
             if root in (APP, SHARE):
@@ -155,4 +155,4 @@ if __name__ == "__main__":
         verify_ipa(sys.argv[1])
     except (OSError, KeyError, ValueError, BadZipFile) as exc:
         sys.exit(f"IPA verification failed: {exc}")
-    print("Verified AniPad 1.2.0 (10200), IDs, ARM64 app/Helper/Share/GeckoView/XUL, iOS minimums, signing entitlements and ZIP integrity (not cryptographic signature verification)")
+    print("Verified AniPad 1.2.1 (10201), IDs, ARM64 app/Helper/Share/GeckoView/XUL, iOS minimums, signing entitlements and ZIP integrity (not cryptographic signature verification)")

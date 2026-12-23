@@ -1,6 +1,8 @@
 import Foundation
 
 enum AppearancePreferences {
+    static let christmas = true
+
     enum Theme: String, CaseIterable {
         case system, light, dark
         var title: String {
@@ -16,7 +18,7 @@ enum AppearancePreferences {
         case graphite, system, purple, blue
         var title: String {
             switch self {
-            case .graphite: return "Графитовый"
+            case .graphite: return christmas ? "Хвойный" : "Графитовый"
             case .system: return "Системный"
             case .purple: return "Фиолетовый"
             case .blue: return "Синий"

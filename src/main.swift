@@ -189,6 +189,18 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         present(UINavigationController(rootViewController:panel),animated:true)
     }
     let nowPlaying = NowPlaying()
+    lazy var watchParty = WatchParty(site: self)
+    var partyActive: Bool { isActive && page.isOpen() }
+    var partySample: WatchSync.Sample? {
+        guard !isPrivate, hasSample, (1...86400).contains(nowPlaying.playbackDuration) else { return nil }
+        return WatchSync.Sample(position: nowPlaying.time(), playing: playing)
+    }
+    func applyPartyPlayback(position: Double?, playing: Bool?) {
+        if let position = position { page.mediaSession.seekTo(time: min(position, nowPlaying.playbackDuration)) }
+        if let playing = playing {
+            if playing { page.mediaSession.play() } else { page.mediaSession.pause() }
+        }
+    }
     private var playing = false
     var canSwitch: Bool { !playing && !full }
     private var playback = "Нет событий"
@@ -282,6 +294,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         if previous != hidden { updatePanelLayout() }
     }
     func disconnect() {
+        watchParty.leave()
         failover?.cancel()
         stopTracking()
         nowPlaying.clear()
@@ -297,7 +310,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
             nowPlaying.checkSleepTimer()
             AddonRuntime.shared.delegate = self
         }
-        if !on { failover?.cancel(); saveProgress() }
+        if !on { failover?.cancel(); saveProgress(); watchParty.suspend() }
         if on && !requested && isViewLoaded { startIfReady() }
         guard page.isOpen() else { return }
         guard on != isActive else { return }
@@ -374,6 +387,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         return nil
     }
     func onLocationChange(session:GeckoSession,url:String?,permissions:[ContentPermission]) {
+        defer { watchParty.playbackChanged() }
         if !isPrivate { updateTrailerPolicy(url.flatMap { URL(string: $0) }, permissions: permissions) }
         guard let raw = url, let location = URL(string: raw), Domains.isSite(location) else {
             sessionURL = nil
@@ -448,7 +462,8 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         let settings = SettingsController(site: self)
         let navigation = UINavigationController(rootViewController: settings)
         if bookmarks { settings.showBookmarks() }
-        navigation.view.tintColor = UIColor(red: 0.81, green: 0.25, blue: 0.41, alpha: 1)
+        navigation.view.tintColor = AppearancePreferences.christmas
+            ? Christmas.berry : UIColor(red: 0.81, green: 0.25, blue: 0.41, alpha: 1)
         navigation.modalPresentationStyle = .formSheet
         present(navigation, animated: true)
     }
@@ -484,7 +499,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
     }
     private func resumeProgress() {
         guard playing, hasSample, progress != nil else { return }
-        if let target = progress?.target(position: nowPlaying.time(), duration: nowPlaying.playbackDuration) {
+        if watchParty.code == nil, let target = progress?.target(position: nowPlaying.time(), duration: nowPlaying.playbackDuration) {
             page.mediaSession.seekTo(time: target)
         }
         if checkpoint == nil {
@@ -504,6 +519,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         if let url = recordableURL { SessionPages.rememberPlayback(url) }
         nowPlaying.play(session)
         resumeProgress()
+        watchParty.playbackChanged()
     }
     func onPlaybackPaused(session:GeckoSession) {
         saveProgress()
@@ -512,6 +528,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         playing = false
         playback = "Пауза"
         nowPlaying.pause()
+        watchParty.playbackChanged()
     }
     func onPlaybackNone(session:GeckoSession) {
         stopTracking()
@@ -528,6 +545,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         nowPlaying.progress(state)
         hasSample = state.position.isFinite && state.position >= 0 && state.duration.isFinite && state.duration > 0
         resumeProgress()
+        watchParty.playbackChanged()
     }
     private func blockerOptions(filters: Bool) async {
         busy = true

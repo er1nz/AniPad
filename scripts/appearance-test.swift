@@ -9,6 +9,12 @@ import Foundation
         for key in keys { defaults.removeObject(forKey: key) }
         assert(AppearancePreferences.theme == .system)
         assert(AppearancePreferences.panel == .graphite)
+        assert(AppearancePreferences.panel.title == (AppearancePreferences.christmas ? "Хвойный" : "Графитовый"))
+        assert(defaults.object(forKey: "appearance.panel") == nil)
+        for panel in AppearancePreferences.Panel.allCases {
+            defaults.set(panel.rawValue, forKey: "appearance.panel")
+            assert(AppearancePreferences.panel == panel)
+        }
         assert(AppearancePreferences.zoom == 100)
         assert(!AppearancePreferences.hidesPanel)
         AppearancePreferences.zoom = 125

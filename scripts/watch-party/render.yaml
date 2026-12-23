@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: anipad-watch
+    runtime: python
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: python -m pip install -r requirements.txt && python -B test_server.py
+    startCommand: python -B server.py --host 0.0.0.0
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.18"

@@ -29,7 +29,7 @@ def macho(minimum=15, entitlements=None, cpu=0x0100000C):
 
 
 class VerifyIPA(TestCase):
-    def fixture(self, build="10200", include_helper=True, include_share=True, share_point="com.apple.share-services", scheme="anipad", **app_info):
+    def fixture(self, build="10201", include_helper=True, include_share=True, share_point="com.apple.share-services", scheme="anipad", **app_info):
         data = BytesIO()
         with ZipFile(data, "w") as ipa:
             for root, name, suffix in ((APP, "AniPad", ""), (HELPER, "Reynard Helper", ".Helper"),
@@ -38,7 +38,7 @@ class VerifyIPA(TestCase):
                     continue
                 info = {
                     "CFBundleIdentifier": "com.er1nz.Anipad" + suffix,
-                    "CFBundleShortVersionString": "1.2.0",
+                    "CFBundleShortVersionString": "1.2.1",
                     "CFBundleVersion": build,
                     "CFBundleExecutable": name,
                     "MinimumOSVersion": "15.0",
