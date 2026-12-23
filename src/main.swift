@@ -176,6 +176,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         spinner.stopAnimating()
     }
     private let controls = UIToolbar()
+    private let panelDecoration = UIImageView(image: Christmas.snowflakes)
     private var full = false
     private var canBack = false
     private var busy = false
@@ -232,6 +233,13 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         more.accessibilityLabel = isPrivate ? "Настройки приватного окна" : "Настройки"
         controls.items = [back, .flexibleSpace(), UIBarButtonItem(barButtonSystemItem:.refresh,
             target:self, action:#selector(refresh)), .flexibleSpace(), more]
+        if AppearancePreferences.christmas {
+            // Keep the colored strip out of the home-indicator area.
+            controls.clipsToBounds = true
+            panelDecoration.isUserInteractionEnabled = false
+            panelDecoration.isAccessibilityElement = false
+            controls.addSubview(panelDecoration)
+        }
         view.addSubview(surface)
         view.addSubview(controls)
         AddonRuntime.shared.delegate = self
@@ -251,6 +259,7 @@ final class Site: UIViewController, NavigationDelegate, ContentDelegate, Progres
         let height: CGFloat = 44
         controls.frame = CGRect(x: rect.minX, y: hidden ? view.bounds.maxY : rect.maxY - height,
                                 width: rect.width, height: height)
+        panelDecoration.center = CGPoint(x: controls.bounds.midX, y: controls.bounds.midY)
         controls.isHidden = full
         controls.isUserInteractionEnabled = !hidden
         controls.accessibilityElementsHidden = hidden

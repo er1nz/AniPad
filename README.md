@@ -56,7 +56,7 @@ AniPad запоминает, где вы остановились в каждо�
 
 ## Совместимость с iPadOS
 
-Для AniPad 1.2.1 (сборка 10201) нужен iPad с процессором ARM64 и установленным [TrollStore](https://github.com/opa334/TrollStore#supported-versions). **Активный джейлбрейк не нужен.**
+Для AniPad 1.2.1 (сборка 10202) нужен iPad с процессором ARM64 и установленным [TrollStore](https://github.com/opa334/TrollStore#supported-versions). **Активный джейлбрейк не нужен.**
 
 | iPadOS | Подходящие версии |
 | --- | --- |

@@ -27,10 +27,6 @@ extension AppearancePreferences {
         case .purple: appearance.backgroundColor = UIColor(red: 0.27, green: 0.14, blue: 0.43, alpha: 1)
         case .blue: appearance.backgroundColor = UIColor(red: 0.08, green: 0.22, blue: 0.40, alpha: 1)
         }
-        if christmas {
-            appearance.backgroundImage = Christmas.snowflakes
-            appearance.backgroundImageContentMode = .center
-        }
         toolbar.standardAppearance = appearance
         toolbar.compactAppearance = appearance
         toolbar.scrollEdgeAppearance = appearance

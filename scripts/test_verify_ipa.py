@@ -29,7 +29,7 @@ def macho(minimum=15, entitlements=None, cpu=0x0100000C):
 
 
 class VerifyIPA(TestCase):
-    def fixture(self, build="10201", include_helper=True, include_share=True, share_point="com.apple.share-services", scheme="anipad", **app_info):
+    def fixture(self, build="10202", include_helper=True, include_share=True, share_point="com.apple.share-services", scheme="anipad", **app_info):
         data = BytesIO()
         with ZipFile(data, "w") as ipa:
             for root, name, suffix in ((APP, "AniPad", ""), (HELPER, "Reynard Helper", ".Helper"),
